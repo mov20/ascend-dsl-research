@@ -1,0 +1,51 @@
+{
+  "source_date": "2026-11-12",
+  "condensed_date": "2026-12-08",
+  "synchronized_utc": "2026-11-12T11:53:48+00:00",
+  "method": "Fresh depth-1 clones from remote branch tips; original checkouts untouched.",
+  "repositories": {
+    "pyasc": {
+      "remote": "https://gitcode.com/compiler-team/pyasc.git",
+      "branch": "v2",
+      "commit": "88225d37ea732f65206765a887d2c63430be9559",
+      "commit_date": "2026-11-11T23:06:10+08:00"
+    },
+    "cannbot-dsl": {
+      "remote": "https://gitcode.com/cann/cannbot-dsl.git",
+      "branch": "master",
+      "commit": "fc438d3ef03129929eb8faae3906365b3162f163",
+      "commit_date": "2026-11-12T19:41:48+08:00"
+    },
+    "cutile-python": {
+      "remote": "https://github.com/NVIDIA/cutile-python.git",
+      "branch": "main",
+      "commit": "5fe1aef19a12a74978590f13c96efe9a09133c43",
+      "commit_date": "2026-11-10T16:35:53-08:00"
+    },
+    "tilelang-ascend": {
+      "remote": "https://github.com/tile-ai/tilelang-ascend.git",
+      "branch": "ascendc_pto",
+      "commit": "4805777d691b0c586e647fc0f975fa4cc306c00e",
+      "commit_date": "2026-11-06T15:42:55+08:00"
+    },
+    "asc-devkit": {
+      "remote": "https://gitcode.com/cann/asc-devkit.git",
+      "branch": "master",
+      "commit": "50183e8a667c57c10d4ab4e2610872826518f447",
+      "commit_date": "2026-11-12T19:46:45+08:00"
+    }
+  },
+  "limits": [
+    "Historical source snapshot; repositories were not refreshed for condensation.",
+    "Source and sample inspection only; no compiler runs, device tests or benchmarks.",
+    "Specialist reviews cover the original longer draft; corrected contracts retained in condensed edition."
+  ],
+  "support": {
+    "sample_summary": "cannbot-sample-usage.json",
+    "sample_method": "../scripts/audit_cannbot_samples.py",
+    "reviews": [
+      "tile-dsl-review-a5.md",
+      "tile-dsl-review-compiler.md"
+    ]
+  }
+}

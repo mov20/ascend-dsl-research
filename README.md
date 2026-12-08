@@ -16,6 +16,8 @@ Python DSL → MLIR → AscendC → CANN → NPU binary
 
 ## Files
 
+- `docs/tile-dsl-api-ir-comparison.md` — dated 2026-11-12 API/IR research snapshot for A5, with a proposed MLIR stack
+
 - `docs/cannbot-dsl-analysis.md` — CANNBot-DSL architecture, abstraction layers, PyAsc v2/AscTile comparison, and technology-transfer opportunities
 
 - `pyasc2-design.md` — primary design document (requirements, challenges, programming-model analysis, API spec)

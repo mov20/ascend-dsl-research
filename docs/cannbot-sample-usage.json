@@ -1,0 +1,82 @@
+{
+  "commit": "fc438d3ef03129929eb8faae3906365b3162f163",
+  "python_files_scanned": 116,
+  "parse_errors": [],
+  "method": "AST import/alias resolution with local shadowing; only direct cannbotdsl calls; excludes comments, imports without calls, local wrappers, wildcard imports, and unproven object methods. Includes mutually exclusive compatibility branches. Call sites are source frequency, not execution counts. Operator directory means samples/<category>/<operator>.",
+  "summary": {
+    "Buffer": {
+      "call_sites": 562,
+      "files": 50,
+      "operator_directories": 33
+    },
+    "RingBuffer": {
+      "call_sites": 976,
+      "files": 58,
+      "operator_directories": 42
+    },
+    "cube_sync_pipe": {
+      "call_sites": 13,
+      "files": 8,
+      "operator_directories": 6
+    },
+    "from_tensor": {
+      "call_sites": 914,
+      "files": 49,
+      "operator_directories": 35
+    },
+    "get_mem_size": {
+      "call_sites": 85,
+      "files": 27,
+      "operator_directories": 20
+    },
+    "matmul": {
+      "call_sites": 215,
+      "files": 53,
+      "operator_directories": 36
+    },
+    "mem_copy": {
+      "call_sites": 1940,
+      "files": 71,
+      "operator_directories": 46
+    },
+    "onchip_rewind": {
+      "call_sites": 248,
+      "files": 25,
+      "operator_directories": 17
+    },
+    "tile_slice": {
+      "call_sites": 2330,
+      "files": 70,
+      "operator_directories": 45
+    },
+    "vadd": {
+      "call_sites": 605,
+      "files": 45,
+      "operator_directories": 34
+    },
+    "vec_sync_pipe": {
+      "call_sites": 1,
+      "files": 1,
+      "operator_directories": 1
+    },
+    "vf": {
+      "call_sites": 796,
+      "files": 59,
+      "operator_directories": 43
+    },
+    "vmem_bar": {
+      "call_sites": 422,
+      "files": 41,
+      "operator_directories": 32
+    },
+    "vreduce_sum": {
+      "call_sites": 129,
+      "files": 29,
+      "operator_directories": 22
+    }
+  },
+  "depth_two_ring_buffers": {
+    "call_sites": 423,
+    "files": 48
+  }
+}
