@@ -10,8 +10,6 @@ Identify recent advances in compiling heterogeneous MegaKernels for low-latency 
 |---|---|---|
 | Zero | Compiling heterogeneous MegaKernels for low-latency AI inference | When does combining inference operators into a MegaKernel reduce end-to-end latency? How should the compiler schedule Cube, Vector, communication, and scalar work? |
 
-[Deferred research directions](later/RESEARCH.md)
-
 ## Primary sources
 
 Verified starting points for the investigation. Follow each lead to a dated artifact.

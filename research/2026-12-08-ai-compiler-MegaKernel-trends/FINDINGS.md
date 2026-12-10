@@ -116,12 +116,12 @@ The [working definition](REPORT.md#working-definition-and-investigation-scope) r
 - **Source independence.** The December 9 evidence comprises seven papers and six research lines, with authorship overlap between Weave and OverlapAdvisor. The December 10 review adds distinct workload sets and performance denominators. These results cannot be pooled into an average industry speedup. [[7]](#ref-7) [[30]](#ref-30) [[31]](#ref-31) [[32]](#ref-32) [[33]](#ref-33) [[34]](#ref-34) [[37]](#ref-37)
 - **Serving latency.** Weave supplies fixed-configuration decode measurements. TPU serving gains include other stack changes. A matched comparison with real requests, routing skew, concurrency and p95/p99 time per output token remains open. [[8]](#ref-8) [[30]](#ref-30)
 - **Correctness and reproducibility.** No experiment was reproduced in this investigation. Weave omits exact board SKUs and reference-output error tolerances. The TPU paper leaves detailed quality thresholds undocumented. [[8]](#ref-8) [[30]](#ref-30)
-- **Transfer to Ascend 950.** The proposed mapping to Cube, Vector, scalar and communication resources is a hypothesis. The active source policy uses industry and academic evidence outside the Ascend ecosystem. Historical Ascend observations and deferred directions are preserved in [later/FINDINGS.md](later/FINDINGS.md).
+- **Transfer to Ascend 950.** The proposed mapping to Cube, Vector, scalar and communication resources is a hypothesis. The active source policy uses industry and academic evidence outside the Ascend ecosystem.
 - **Earlier publication.** mKernel is background because its authors published the engineering description in May, before the window, despite a September preprint. [[27]](#ref-27)
 
 ## Search record
 
-The December 9 pass used Discovery and Filtering on runtime-verified `gpt-6-luna` / high, Analysis on `gpt-6.2-sol` / medium, and Synthesis on `gpt-6.2-astra` / high. The two Weave papers were retained. The mobile CPU/GPU scheduling lead (arXiv 2609.14213) was deferred. Full stage checkpoints are preserved in [later/FINDINGS.md](later/FINDINGS.md#open-leads-exclusions-and-gaps).
+The December 9 pass used Discovery and Filtering on runtime-verified `gpt-6-luna` / high, Analysis on `gpt-6.2-sol` / medium, and Synthesis on `gpt-6.2-astra` / high. The two Weave papers were retained. The mobile CPU/GPU scheduling lead (arXiv 2609.14213) was deferred.
 
 <details>
 <summary>Exact queries from December 9</summary>
