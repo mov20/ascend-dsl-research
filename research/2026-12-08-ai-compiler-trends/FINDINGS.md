@@ -145,6 +145,10 @@ The December 9 pass used Discovery and Filtering on runtime-verified `gpt-6-luna
 
 ## Open leads
 
+### Selected for further study
+
+- **ForgeMegakernel — selected by Oleg.** The explanation was understandable and worth exploring in more depth. Revisit the per-SM instruction streams, dependency counters, shared-memory buffer pool, and intermediate-state validation in §4, then connect them to the kernel and serving results in §5. [[6]](#ref-6)
+
 ### Related-publication performance checkpoint · 2026-12-10
 
 **Stages:** Discovery and Filtering · **model:** `gpt-6-luna` · **requested effort:** high; runtime verified by parent. The candidate table records discovery decisions. Full-text checks and corrections are captured in F030–F033 and the Analysis checkpoint.

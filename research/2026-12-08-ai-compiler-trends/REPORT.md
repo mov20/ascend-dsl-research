@@ -1,5 +1,29 @@
 # How much performance do inference MegaKernels gain?
 
+<a id="oleg-idea-compiler-feedback"></a>
+## IDEA proposal — agent harnesses with a compiler feedback loop
+
+**Proposed by Oleg · Reviewed by Oleg · December 10, 2026**
+
+This bookmark records Oleg's reviewed idea and framing for this section.
+
+ForgeMegakernel discusses three approaches to producing kernels: hand-written MegaKernels, compiled MegaKernels, and agent harnesses for kernels. [[6]](#ref-6)
+
+| Approach | How the implementation is produced |
+|---|---|
+| 1. Hand-written MegaKernels | A human designs the fused stages, resource allocation and synchronization. |
+| 2. Compiled MegaKernels | A compiler derives the fused execution plan from a model or computation graph. |
+| 3. Agent harnesses for kernels | An agent writes and revises code using tests, diagnostics, profiling and measured performance. |
+| **4. Oleg's IDEA — agent harnesses with a compiler feedback loop** | The agent and compiler jointly refine the implementation using structured compiler feedback and device measurements. |
+
+**Proposal.** Have the compiler expose applied and rejected transformations with reasons, register pressure and spills, memory allocation, dependency chains, inserted barriers, overlap opportunities, and lowered IR linked to source code. The agent uses that information to choose its next revision.
+
+**Loop.** Agent proposes → compiler lowers and explains → agent revises → device tests correctness and performance → results guide the next proposal.
+
+**Research question.** Does structured compiler feedback help the same agent harness reach a correct, faster MegaKernel with fewer hardware trials? Compare against a harness using ordinary compilation diagnostics and profiling, under matched budgets. Novelty and benefit remain to be investigated.
+
+## Performance summary
+
 **Fact.** ForgeMegakernel reports a **1.11× speedup in time per decoded token** inside SGLang on H100. Mirage MPK reports **14.5 → 12.5 ms per token** for batch-one Qwen3-8B on A100, a **13.8% latency reduction**. MPK’s headline **up to 1.7×** measures *offline throughput* across model/GPU combinations. A reconstruction that kept ThunderKittens’ operator code and enforced the required memory ordering on both paths found **5.7% lower decode-step latency with separate launches**. [F007](FINDINGS.md#f007) · [F030](FINDINGS.md#f030) · [F006](FINDINGS.md#f006) [[6]](#ref-6) [[32]](#ref-32) [[5]](#ref-5)
 
 **Interpretation.** Use the serving-stack and offline decode results to size an experiment. A layer benchmark can identify where time is saved. Estimating the contribution of fusion itself requires a split baseline with equally efficient operators, overlap and synchronization. The studies change different parts of the implementation, so a pooled speedup would have no common denominator. [[5]](#ref-5) [[6]](#ref-6) [[30]](#ref-30) [[34]](#ref-34) [[37]](#ref-37)
