@@ -7,6 +7,28 @@ description: Conduct or update a research investigation defined by a directory's
 
 Invoke with `$investigation-research <investigation-directory>`. Read that directory’s `RESEARCH.md` before searching. Use its objectives, directions, priorities, sources, selection criteria, and date rules. If the charter is missing, ask for the correct path. Keep the charter as input and write the two outputs beside it.
 
+## Model Routing
+
+Delegate each research stage to a subagent using the following configuration.
+
+| Stage | Model | Effort |
+|---|---|---|
+| Discovery | `gpt-6-luna` | high |
+| Filtering | `gpt-6-luna` | high |
+| Analysis | `gpt-6.2-sol` | medium |
+| Synthesis | `gpt-6.2-astra` | high |
+
+Set `model`, `reasoning_effort`, and `fork_turns="none"` explicitly on each spawn. Verify the selected model against runtime metadata for that agent or session. A requested model or an agent’s self-report is insufficient. If the route is unavailable, differs from the request, or cannot be verified, identify the affected stage and ask before proceeding with an alternative.
+
+Persist a handoff after each stage in the investigation directory:
+
+- **Discovery** — save candidate URLs, publication dates, and a one-line relevance note under **Open leads** in `FINDINGS.md`.
+- **Filtering** — annotate those leads in place with a keep, defer, duplicate, or exclude decision and a brief reason. Link duplicates to their original source.
+- **Analysis** — verify shortlisted claims against primary artifacts and promote them to dated findings with stable IDs, citations, counterevidence, and gaps.
+- **Synthesis** — write or update `REPORT.md` from the charter and verified findings. Return unresolved claims to **Open leads**.
+
+Record the stage, verified model, and requested effort with each checkpoint. Pass the next agent the investigation path, relevant heading or IDs, and outstanding questions. Return a short status and pointers to saved work. On incremental runs, reuse completed checkpoints that still match the charter and revisit affected evidence. This keeps full transcripts, source dumps, and repeated searches out of stage handoffs.
+
 ## Research method
 
 1. **Frame the search.** Work in charter priority order. For each direction, identify the question, the decision it informs, and what evidence could change the answer.
