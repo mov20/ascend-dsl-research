@@ -28,6 +28,36 @@ ForgeMegakernel discusses three approaches to producing kernels: hand-written Me
 
 **Interpretation.** Use the serving-stack and offline decode results to size an experiment. A layer benchmark can identify where time is saved. Estimating the contribution of fusion itself requires a split baseline with equally efficient operators, overlap and synchronization. The studies change different parts of the implementation, so a pooled speedup would have no common denominator. [[5]](#ref-5) [[6]](#ref-6) [[30]](#ref-30) [[34]](#ref-34) [[37]](#ref-37)
 
+## What problems do MegaKernels solve?
+
+### 1. Too many small kernels between large matrix operations
+
+**Problem.** ForgeMegakernel reports a decode configuration with **280 kernel launches per token**. Of these, **158** perform small operations such as normalization, rotary position encoding and KV-cache writes. Even with CUDA Graph replay, the GPU still starts and finishes each kernel. [[6]](#ref-6)
+
+**Solution.** Forge puts the decode step in one running kernel and performs those small operations inside it. This removes repeated kernel transitions and some intermediate writes to GPU memory. See [ForgeMegakernel, §5.2.3](https://arxiv.org/html/2609.12379v1). [[6]](#ref-6)
+
+### 2. Waiting for an entire matrix operation before using its results
+
+**Problem.** A matrix multiplication produces its output in pieces. If the following all-reduce waits for the entire matrix, completed pieces cannot start communication early. [[32]](#ref-32)
+
+**Solution.** MPK records dependencies between smaller tasks. Communication for a completed piece can start while other pieces are still being computed. This overlaps matrix computation and communication. See [MPK, introduction and §4.1](https://arxiv.org/html/2512.22219v2). [[32]](#ref-32)
+
+### 3. Waiting for the next task's data
+
+**Problem.** Finishing one task and then loading the next task's inputs leaves computation waiting on memory. [[32]](#ref-32)
+
+**Solution.** MPK loads the next task's data into available shared memory while the current task computes. Its Qwen3-8B final-linear-layer experiment on B200 reports **1.2–1.3× speedup** from this pipelining. That result applies to this layer experiment. Prefetching hides transfer time; it does not eliminate the transferred bytes. See [MPK, §§5.3 and 6.6, Figure 12](https://arxiv.org/html/2512.22219v2). [[32]](#ref-32)
+
+### 4. A fixed split between communication and computation wastes GPU resources
+
+**Problem.** In a mixture-of-experts layer, token routing changes each GPU's workload. A fixed allocation can leave communication workers idle while computation is unfinished, or the reverse. [[30]](#ref-30)
+
+**Solution.** Weave uses routing counts to choose how many thread groups perform communication versus computation. It also changes their roles during the layer. Its baseline already uses a MegaKernel: the problem is scheduling work *inside* the kernel. See [Weave, §§II-B and III](https://arxiv.org/html/2611.27765v1). [[30]](#ref-30)
+
+### Does this require one kernel?
+
+Not always. Qiang et al. reused ThunderKittens' operator code in separate kernels on H100. Overlapping startup and input loading made that version **5.7% faster** than the MegaKernel with the required memory ordering. This shows why we must compare against tuned separate kernels before attributing a gain to fusion. See [Understanding GPU Megakernels, §§3–4](https://arxiv.org/html/2611.00495v1). [[5]](#ref-5)
+
 ## Working definition and investigation scope
 
 A **MegaKernel** is a single device-kernel invocation that executes a substantial computation spanning several distinct stages, which a conventional implementation would execute as separate kernels.

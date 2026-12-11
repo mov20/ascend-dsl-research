@@ -110,6 +110,52 @@ The [working definition](REPORT.md#working-definition-and-investigation-scope) r
 | NanoFlow | Separate CUDA kernels, scheduling control | 8× A100 SXM 80 GB, Llama-2-70B, three trace datasets | TensorRT-LLM 0.8.0 | 1.91× average offline input + output throughput | Against its own sequential path with the same library and request scheduler, overlap plus nano-batching gave 1.17× on 512-input/1,024-output requests. [[36]](#ref-36) |
 | MegaOps | Separate overlapping kernels, scheduling control | One H100, Llama-3.2-1B batch one | ThunderKittens | 0.89× short-context and 1.33× long-context decode throughput | Different operators and fixed batches, with no request-level tail metrics. [[37]](#ref-37) |
 
+## Technical challenges behind inference speed
+
+**Interpretation.** Trace the token's critical path from submission through data readiness, resource admission, execution and result visibility. A MegaKernel can remove transitions or overlap work on that path. The same schedule can also add dispatch, coordination and contention. Peak matrix throughput is a hardware limit. Scheduling can change how closely the workload approaches it. [[5]](#ref-5) [[32]](#ref-32)
+
+| Cause and when it matters | Mechanism | Limit or split-kernel control | What to measure |
+|---|---|---|---|
+| Startup gaps between short decode stages | Resident workers take the next task without admitting a new grid. | CUDA Graphs amortize host submission. Programmatic dependent launch (PDL) can overlap device startup if successor blocks fit. [[5]](#ref-5) | Host submission time, device launch-to-first-work gap, successor admission relative to producer retirement. |
+| Whole-operator waits, partial final waves, or skewed tile lengths | Release consumer tiles when their inputs arrive and fill idle workers with ready tasks. | Narrow dependencies or saturated bandwidth leave little to overlap. Smaller tasks can cost more to signal and schedule. [[5]](#ref-5) [[7]](#ref-7) [[32]](#ref-32) | Tile-ready timestamps, queue depth, per-worker execution and wait time, final-wave fill and finish spread. |
+| Late operand loads or intermediate write/read traffic | Prefetch independent operands. Forward intermediates on chip when producer and consumer share accessible storage. | Prefetch can hide latency with the same byte count. Shared-memory pressure, spills and cross-worker handoffs can erase byte savings. PDL also supports early independent loads. [[5]](#ref-5) [[6]](#ref-6) [[32]](#ref-32) | First-load-to-first-use delay, memory stalls, DRAM/L2 bytes, shared-memory footprint and spills. |
+| Distributed MoE dispatch, expert GEMMs and combine compete for workers and bandwidth | Pipeline token groups and adapt worker roles and communication granularity to routing. | Reserved workers can add GEMM waves. Small messages, padding, weight loads and policy overhead can cost more than hidden communication. [[5]](#ref-5) [[7]](#ref-7) [[30]](#ref-30) [[31]](#ref-31) | Slowest-rank phase times, routed tokens per expert, message sizes and counts, link utilization and GEMM waves. |
+
+<a id="f034"></a>
+### F034 · Early launch eligibility and actual admission can diverge
+
+**Fact · Oct 31, 2026.** In Qiang et al. §§2.3, 3 and 4.2, the main ThunderKittens H100 decode comparisons replay one CUDA Graph per step. PDL lets successors initialize and load independent operands before producer completion when resources permit. Within that schedule, 97% of output-projection CTAs issued weight loads before the attention grid ended, compared with about 1% of up/gate CTAs at the next boundary. The experiment measures startup and prefetch together. [[5]](#ref-5)
+
+**Interpretation.** Count device admissions and measure preparation windows at each boundary. Inspect graph dependencies and PDL settings to determine which stages can overlap.
+
+<a id="f035"></a>
+### F035 · Earlier tile readiness helps when it coincides with spare capacity
+
+**Fact · Oct 31, 2026.** Qiang et al. §6.2 observed sparse waves in a constructed compute-bound MLP. Releasing input slices early let split-K down-projection tiles fill the up/gate tail. In ordered batch-one ThunderKittens decode, coarser completion signaling instead reduced step latency. MPK §4.1 derives dependence edges from overlapping tensor regions and merges redundant events. [[5]](#ref-5) [[32]](#ref-32)
+
+**Worked example.** For a token-row tile of a SwiGLU MLP, finish the up and gate reductions for hidden slice `s`, then form `A_s = up_s * SiLU(gate_s)`. Once `A_s` is visible, a split-K worker can compute `P_s = A_s @ W_down[s, J]` for output columns `J` while later hidden slices are still being produced. The final output tile requires the sum over all `P_s`; bias or residual addition occurs once. This is a legal partial accumulation given a compatible precision contract and reduction order. It buys time only if workers and the required memory bandwidth are available, and partial-result storage and reduction cost less than the overlap saves. PDL's producer-completion wait provides early preparation. Tile-level consumption requires its own data-ready protocol. [[5]](#ref-5) [[32]](#ref-32)
+
+<a id="f036"></a>
+### F036 · Operand prefetch and intermediate reuse save different costs
+
+**Fact · Background and Sep 11, 2026.** MPK §5.3 preloads a chunk from device memory into available shared-memory pages while another task computes. Forge §4.1 checks for shared-memory buffer pooling. Both mechanisms work with explicitly staged data. [[6]](#ref-6) [[32]](#ref-32)
+
+**Interpretation.** Prefetch moves operand loads earlier. Weight residency still depends on working-set size, capacity and reuse. Keeping an intermediate in registers or shared memory can eliminate a global store and reload when access scope and lifetime permit. An unfused intermediate may hit L2, so measure DRAM bytes separately from operand wait time.
+
+<a id="f037"></a>
+### F037 · Overlap changes the compute and communication service times
+
+**Fact · Oct–Nov 2026.** In Qiang et al. §6.1, reserving SMs for communication can add a GEMM wave. Weave §§II-B and III-C vary worker allocation and scatter path with routing counts, which affect padding, weight traffic and link utilization. OverlapAdvisor §6.5 found cases that benefit from finer dispatch and cases that benefit from coarser combine. [[5]](#ref-5) [[7]](#ref-7) [[30]](#ref-30)
+
+**Interpretation.** Compare full schedules, including the slowdown of each overlapped stage, handoffs and selection time, against a tuned split implementation under the same routing.
+
+<a id="f038"></a>
+### F038 · Correctness obligation for cross-stage execution
+
+**Fact · Sep–Oct 2026.** In Qiang et al. §2.4, observing a completion counter alone can leave a consumer reading stale payload. Forge §4.2 validates intermediate KV state and final logits against a separate reference. [[5]](#ref-5) [[6]](#ref-6)
+
+**Interpretation.** Use an ordered publication and observation protocol at the scope shared by the workers. Recycle buffers only after each consumer and asynchronous transfer finishes. Verify progress under resource constraints and test intermediate states, reduction precision and repeated buffer reuse before timing.
+
 ## Coverage and open questions
 
 - **Search coverage.** The December 9 arXiv pass recorded 12 queries and reported 15 unique paper IDs screened. Its saved log enumerates selected candidates and exclusions. The earlier broader search lacks a complete screening log. Coverage is targeted and its completeness cannot be quantified.
@@ -167,6 +213,28 @@ The December 9 pass used Discovery and Filtering on runtime-verified `gpt-6-luna
 **Analysis checkpoint.** Runtime-verified `gpt-6.2-sol` / medium. Inspected full evaluations and ablations, promoted F030–F033 and checked the VDCores launch at the MegaOps baseline revision. Open questions include same-operator split/fused comparisons against similarly overlapped MoE stages, matched precision for FlashMoE, output validation and serving tail latency. [[32]](#ref-32) [[33]](#ref-33) [[34]](#ref-34) [[35]](#ref-35) [[36]](#ref-36) [[37]](#ref-37)
 
 **Synthesis checkpoint · December 10.** Runtime-verified `gpt-6.2-astra` / high. Updated REPORT with performance comparisons by measurement boundary, older background dates and split-schedule controls. All four stages used the configured models and efforts.
+
+### Mechanism challenges checkpoint · 2026-12-10
+
+**Stages:** Discovery and Filtering · **model:** `gpt-6-luna` · **effort:** high; runtime verified by parent. Selected five primary mechanism passages for deeper synthesis; no new findings or report edits in this pass.
+
+| Challenge beneath inference speed | Cause → symptom | Mechanism to examine | Limit or added complexity | Primary locator |
+|---|---|---|---|---|
+| Launch and memory-preparation bubbles | Short decode operators expose startup and operand-load gaps between launches. | PDL overlaps startup/load; persistent scheduling can prefetch successor weights and issue work when dependencies become ready. | Completion-signal ordering, prefetch traffic, resource admission, and whole-operator tails can erase overlap. Matched-order split launches cut TK step latency 5.7% and matched VDCores. | Qiang et al. §§4.1–4.3, 5.1–5.3; F006 [[5]](#ref-5) |
+| Coarse work distribution and unpipelined memory | Barrier-serialized operator work leaves SMs idle and independent streams fail to overlap loads, compute, and stores. | Forge per-SM typed instruction streams, tile dependency counters instead of grid barriers, and a shared-memory buffer pool; independent mid-state oracle checks correctness. | Persistent buffer lifetimes, counter state, pool fragmentation and long-run stability become compiler/runtime obligations; static ordering can still expose tails. | Forge §§3.1–3.2, 4.1–4.2, Appendix A [[6]](#ref-6) |
+| Dependency-ready work is hidden by operator-level scheduling | Whole-op dependencies delay consumers despite ready tiles and leave schedule decisions centralized. | MPK lowers tensor programs to SM-level task graphs, fuses events, and runs an in-kernel event-driven decentralized scheduler; paged shared memory and cross-task pipelining support reuse/prefetch. | Runtime dispatch/events and per-task resource footprints add overhead; ready work is not useful without spare bottleneck capacity. | MPK §§3–5, especially §§5.1–5.3; F030 [[32]](#ref-32) |
+| Routing-dependent compute/communication imbalance and head/middle/tail bubbles | MoE routing changes loads per GPU; fixed SM or warp splits strand compute or communication resources, while static roles wait for inputs or finish early. | Weave selects spatial worker ratios per GPU from routing statistics, pipelines chunks, and dynamically switches warp roles; v1 adds warp-level allocation and fused cost model. | Runtime selection costs time; more comm capacity can add GEMM waves, and replication/padding/extra loads can outweigh balance improvements. | Weave v3 §§2.3, 3.1–3.3; v1 §§II-B, III-A–III-C; F028–F029 [[30]](#ref-30) [[31]](#ref-31) |
+| Residency is mistaken for available overlap | An SM appears idle or has released work, but successor CTAs cannot enter with their full register/shared-memory footprint; extra scheduling can contend on saturated memory. | Model readiness and resource admission separately; reserve or reuse resources only when useful work and bottleneck capacity exist. | Persistent residency is not itself a speedup; communication reservation may add GEMM waves, and ordering constraints can offset prefetch. | Qiang et al. §§5–6; F006 [[5]](#ref-5) |
+
+**Filtering.** Retained the four systems mechanisms plus the matched-operator residency control. TPU load balancing remains optional and deferred; it is a useful cross-architecture check but adds less to this first cause-to-mechanism pass than the selected GPU scheduling evidence.
+
+**Exact discovery log.** Four searches: `arxiv ForgeMegakernel 2609.12379 per-SM instruction streams dependency counters shared memory buffer pool`; `arxiv Mirage Persistent Kernel 2512.22219 event scheduler tasks dependency counters memory`; `arxiv Weave 2611.27765 routing adaptive runtime warp scheduling resource allocation scatter counts`; `arxiv Understanding GPU Megakernels Why Residency Can Mislead 2611.00495 memory ordering SM reservation`. Opened five primary pages: Forge v1, MPK v2, Weave Nov v1, Weave Sep v3, and Qiang et al. v1. No Ascend-source searches.
+
+**Analysis checkpoint.** Runtime-verified `gpt-6.2-sol` / medium. Verified primary passages in Qiang et al., Forge, MPK, November Weave and OverlapAdvisor. F034–F038 record mechanisms, controls and validation obligations. Matched schedules, memory traffic and serving-tail results on Ascend remain open. [[5]](#ref-5) [[6]](#ref-6) [[7]](#ref-7) [[30]](#ref-30) [[32]](#ref-32)
+
+**Mechanism synthesis checkpoint · December 10.** Runtime-verified `gpt-6.2-astra` / high. Added five bottlenecks, a chunked MLP example and correctness obligations to REPORT. This pass reused the existing evidence base and retained the charter window.
+
+**Editorial revision · December 11.** Replaced the abstract bottleneck checklist and mathematical example in REPORT with four paper-based explanations: small-kernel transitions (Forge), partial-result dependencies and input prefetch (MPK), and routing-dependent resource allocation (Weave). Added direct paper links and retained the separate-kernel counterexample. F034–F038 preserve the detailed evidence and correctness requirements.
 
 ## Sources
 
