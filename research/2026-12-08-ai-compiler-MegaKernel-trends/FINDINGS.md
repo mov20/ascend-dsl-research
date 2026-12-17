@@ -2,7 +2,7 @@
 
 **Question.** When does combining inference operators into a MegaKernel reduce end-to-end latency, and how should a compiler schedule heterogeneous compute and communication resources?
 
-**Window:** September 10–December 8, 2026. **Last search:** December 10, 2026. The related-publication performance review includes explicitly dated background. Scope follows [RESEARCH.md](RESEARCH.md).
+**Original investigation window:** September 10–December 8, 2026. **Current pass window:** December 14, 2024–December 14, 2026. **Last checked:** December 14, 2026. Earlier findings remain marked with their original window and dates; this pass follows only the user-directed Together AI reference path. Scope follows [RESEARCH.md](RESEARCH.md).
 
 ## Summary
 
@@ -81,6 +81,8 @@ The [working definition](REPORT.md#working-definition-and-investigation-scope) r
 
 **Fact · Background.** The May Llama-3.2-1B post fuses the forward pass for BF16 batch-one decode on one H100 and reports over 1.5× against vLLM/SGLang with a 32-token prompt and 128 generated tokens, without speculation. The September Llama-70B post reports Table 4's throughput over 65,536 ShareGPT prompts and completion lengths on an 8-H100 tensor-parallel setup. Tokasaurus with the MegaKernel reached 9,043 output tok/s versus SGLang's 7,387, or 1.224×. The benchmark changes the serving engine. The post gives no exact SGLang revision, Table 4 concurrency, numerical equivalence results or TPOT distribution. [[33]](#ref-33) [[38]](#ref-38)
 
+**Fact · May 27, 2025 · Two-year trace.** The host builds an instruction DAG across the transformer layers and LM head. One GPU kernel interprets it, assigning different warps to data movement and computation. Blocks pass freed shared-memory pages to the next instruction for early weight loading. Dependency counters allow each down-projection task to wait on its own chunk of the intermediate MLP output. This is the decode forward pass through logits. The June 2 code snapshot confirms the host schedule and device interpreter. [[38]](#ref-38) [[43]](#ref-43)
+
 **Interpretation.** In the 70B cookie-joke decode ablation, replacing the global queue with round-robin reduced throughput by 14.2% at batch 8,192 and increased it by 1.9% at batch 1,024. Scheduling benefits depend on available work. F006 uses ThunderKittens operator code and controlled memory ordering to ask a narrower launch-boundary question. [[5]](#ref-5) [[33]](#ref-33)
 
 <a id="f032"></a>
@@ -154,7 +156,41 @@ The [working definition](REPORT.md#working-definition-and-investigation-scope) r
 
 **Fact · Sep–Oct 2026.** In Qiang et al. §2.4, observing a completion counter alone can leave a consumer reading stale payload. Forge §4.2 validates intermediate KV state and final logits against a separate reference. [[5]](#ref-5) [[6]](#ref-6)
 
+**Fact · November 26, 2026.** DeepSeek’s MegaMoE release fixes missing asynchronous global proxy fences and tail-task draining. The pinned device code drains asynchronous dispatch stores before publishing readiness and fences asynchronous reads after readiness checks. [[41]](#ref-41)
+
 **Interpretation.** Use an ordered publication and observation protocol at the scope shared by the workers. Recycle buffers only after each consumer and asynchronous transfer finishes. Verify progress under resource constraints and test intermediate states, reduction precision and repeated buffer reuse before timing.
+
+<a id="f039"></a>
+### F039 · MegaMoE schedules expert tiles near their weights
+
+**Fact · April 16 background and September 30, 2026 release · Priority zero.** DeepSeek introduced one FP8×FP4 MoE invocation spanning dispatch, first linear, SwiGLU, second linear and combine. September adds optional weight localization and domain-aware SM scheduling. The pinned scheduler takes local tasks first and allows cross-domain stealing above a minimum work threshold. [[39]](#ref-39) [[40]](#ref-40)
+
+**Fact · November 26, 2026 release.** DeepSeek extends the invocation with optional RMSNorm after combine, batches dispatch pulls, and reports reduced atomic traffic. The pinned FP8×FP4 launcher issues one device launch. [[41]](#ref-41)
+
+**Interpretation.** Add a data-locality cost to MoE scheduling alongside worker balance. September’s power and clock figures leave end-to-end impact open. November supplies no isolated latency measurements for its changes. [[40]](#ref-40) [[41]](#ref-41)
+
+<a id="f040"></a>
+### F040 · Separate launches recover most of one H100 MegaKernel’s throughput
+
+**Fact · November 16, 2026 · Priority zero.** For BF16 batch-one Llama 1B decode on H100, Together AI reports 669 tokens/s for Torch Compile, 864 with CUDA Graphs, 953 with programmatic dependent launch (PDL) and an immediate consumer wait, and 975 after delaying the wait until the first dependent read to let the consumer preload weights. Its handwritten MegaKernel reached 990 tokens/s. Four of five tested in-kernel dependencies per layer required a full or effectively full barrier. At down-projection to QKV, bandwidth contention canceled the early-load benefit. The B200 headline chart puts Graphs plus PDL at 1,249 versus 1,649 tokens/s for the handwritten MegaKernel, about 76% in that comparison. [[42]](#ref-42)
+
+**Interpretation.** Compare against separate kernels with early input loading. This author-reported result shares ThunderKittens lineage, changes operator implementations, and leaves request-level latency open. [[42]](#ref-42)
+
+<a id="f041"></a>
+### F041 · FlashInfer's fused MoE backends have a workload crossover
+
+**Fact · September 22, 2026 · Priority zero.** FlashInfer's per-rank persistent kernel fuses dispatch, quantization, both expert GEMMs and combine. Its layer API also offers split communication and compute for configurations constrained by topology or data type. For DeepSeek-V4-Flash on 8× SM100, the authors' layer microbenchmark at 512 tokens/rank reports 189.4 µs for CuTe DSL NVFP4 with BF16 combine versus 154.7 µs for the already fused DeepGEMM backend. At 8,192 tokens/rank those times are 1,104.8 and 1,320.4 µs, and NVFP4 combine brings the tuned variant to 772.2 µs. In vLLM 0.25.1 on the same model and EP8 hardware, the reported end-to-end throughput gains range from 1.061× to 1.195× versus native DeepGEMM. The NVFP4 path casts the MX checkpoint. FlashInfer gates quality using 200 GSM8K questions and reports reference, multi-rank equivalence and graph replay tests. [[44]](#ref-44)
+
+**Interpretation.** Choose the layer backend against its token count, topology and precision budget. The crossover compares different fused implementations. The post's split benchmark also changes the transport and timing conditions, so it leaves Together's 17% dispatch-only split claim unresolved. [[42]](#ref-42) [[44]](#ref-44)
+
+<a id="f042"></a>
+### F042 · Together moves optimization to the forward-pass source and serving measurements
+
+**Fact · November 4, 2026 · Priority zero.** Together Compiler hot-reloads candidate forward functions in a long-lived inference process and recaptures CUDA/HIP graphs for measurement. This engine can run multiple GPU kernels per forward pass, including selectively persistent operators. In the B200 GLM 5.3 optimization, fast screening and higher-fidelity measurement tested 1,354 versus 168 candidates for a slow tier alone and found a 7.2% faster candidate. For batch-one Llama-3.2-1B-Instruct at a 32-token input, Fig. 6 sweeps output length on H100/B200 and reports up to 1.7× decode throughput against open MegaKernels. The later B200 blog chart reports 2,118 versus 1,649 output tokens/s against the handwritten MegaKernel. Appendix A.2 links the baseline repositories and omits their exact revisions and benchmark-specific numerical tolerances. [[42]](#ref-42) [[45]](#ref-45)
+
+**Fact · Routing sensitivity.** Together's Appendix C.1, Fig. 13(c) reports that moving dispatch to the copy engine changed MoE layer time versus Cursor's Mixture-of-Kittens by +9.7% under balanced routing and −6.9% under imbalanced routing on GB300. The paper describes large batches and leaves the exact comparator revision and inference workload configuration open. Cursor's original artifacts describe training. [[42]](#ref-42) [[45]](#ref-45) [[46]](#ref-46)
+
+**Interpretation.** The authors dropped BlockIR as the agent's editing interface after it hid host-side optimizations, and found that enforced knowledge hubs and experiment logs could slow search. The paper retains profiling and verification. Oleg's proposal for optional compiler diagnostics has a distinct test: give both agents source access and the same profiling, verification and trial budget, then measure whether the added feedback improves time to a correct, faster result. [[42]](#ref-42) [[45]](#ref-45)
 
 ## Coverage and open questions
 
@@ -236,6 +272,90 @@ The December 9 pass used Discovery and Filtering on runtime-verified `gpt-6-luna
 
 **Editorial revision · December 11.** Replaced the abstract bottleneck checklist and mathematical example in REPORT with four paper-based explanations: small-kernel transitions (Forge), partial-result dependencies and input prefetch (MPK), and routing-dependent resource allocation (Weave). Added direct paper links and retained the separate-kernel counterexample. F034–F038 preserve the detailed evidence and correctness requirements.
 
+### Industry-source Discovery checkpoint · 2026-12-11
+
+**Stage:** Discovery · **model:** `gpt-6-luna` · **requested effort:** high; runtime metadata verified by parent for session `01a263a2-a497-7b22-8f91-8069f92aebf0`. **Scope:** 12 bounded searches (6 English, 2 Chinese, 4 Russian); targeted industry/lab primary sources and mechanism terms. No REPORT edits.
+
+**Filtering checkpoint · 2026-12-11.** **Stage:** Filtering · **model:** `gpt-6-luna` · **requested effort:** high; route verified by parent. Reviewed only these saved candidates. Dates below are source publication/change dates: GitHub PR merge/release artifacts for DeepGEMM and the page's explicit publication date for Together AI. This is not a new paper publication date. The Together post is primary engineering evidence for its authors' work, but shares ThunderKittens lineage and does not independently corroborate ThunderKittens.
+
+| Candidate | First public date | Origin and one-line relevance | Filtering |
+|---|---|---|
+| [DeepGEMM public release #432](https://github.com/deepseek-ai/DeepGEMM/pull/432) | 2026-09-10 (PR release change) | DeepSeek-AI. Mega Gate and Mega mHC fuse operator groups, but the release adds no distinct dependency or resource-scheduling mechanism for the investigation's layer-or-larger MegaKernel scope. | **Exclude:** narrow operator fusion only; no added mechanism for this scope. |
+| [DeepGEMM public release #462](https://github.com/deepseek-ai/DeepGEMM/pull/462) | 2026-09-30 (PR release change) | DeepSeek-AI. Locality-aware Mega MoE uses domain-aware SM scheduling and pipeline changes, a candidate for routing-sensitive data placement and scheduling. | **Keep:** distinct locality/scheduling mechanism. Treat claimed local clock/benchmark deltas as unverified, not end-to-end speedup; same source lineage as #525. |
+| [DeepGEMM public release #525](https://github.com/deepseek-ai/DeepGEMM/pull/525) | 2026-11-26 (PR release change) | DeepSeek-AI. MegaMoE fused RMSNorm and low-latency updates include synchronization/fence and task-draining changes. | **Keep:** distinct synchronization/correctness evolution in the same MegaMoE implementation; no isolated speedup claim established here. |
+| [Last year we built megakernels. This year we deleted them](https://www.together.ai/blog/road-to-together-compiler) | 2026-11-16 (blog publication) | Together AI engineering by Dylan Lim, Reyna Abhyankar and Simran Arora. Reports 975 vs. 990 tokens/s for CUDA Graphs + fine-grained PDL vs. a Llama 1B H100 MegaKernel (98% throughput), and discusses dependency granularity, lookahead weight prefetch, bandwidth contention and when separate launches suffice. | **Keep:** directly tests the invocation-boundary premise and supplies controls/counterexamples. Author-reported, one workload; not independent corroboration of its ThunderKittens lineage. |
+
+**One targeted Filtering query.** Exact query: `site:docs.nvidia.com/cuda/cuda-programming-guide Programmatic Dependent Launch griddepcontrol.wait prefetch producer kernel official NVIDIA archived 2026`. Opened NVIDIA's [archived CUDA 13.4.2 PDL guide](https://docs.nvidia.com/cuda/archive/13.4.2/cuda-programming-guide/04-special-topics/programmatic-dependent-launch.html) and the [current fine-grained synchronization guide](https://docs.nvidia.com/cuda/cuda-programming-guide/04-special-topics/fine-grained-synchronization.html). **Decision: defer as technical background; first public date unknown in this pass.** It clarifies that a dependent successor can run independent preamble work before its producer completes, while dependent reads require `cudaGridDependencySynchronize` or explicit fine-grained readiness; overlap is opportunistic, not guaranteed. This explains the dependency mechanism, but is not a MegaKernel performance result or an in-window discovery.
+
+**Coverage and gaps.** The Chinese DeepSeek lead was followed to the official DeepGEMM release artifacts above. Search results in Russian were explanatory or unrelated; no Russian-team primary source met the charter scope. Targeted searches did not surface qualifying new primary sources from Meta, OpenAI, ByteDance or Alibaba. A Google TPU ragged-attention paper surfaced but its arXiv version is from April 2026 and it fuses a single attention kernel; exclude from this in-window MegaKernel candidate set. Current DeepEP README includes releases newer than the window, so do not date its present content as an in-window change without pinning a historical revision. #462 and #525 are distinct changes within one DeepSeek codebase, not independent corroborating origins. Coverage is targeted, not exhaustive.
+
+**Analysis checkpoint · 2026-12-11.** Runtime-verified `gpt-6.2-sol` / requested medium effort (session `01a263a7-5f72-7830-a421-89113f2598ea`). Verified release descriptions and merge revisions, the pinned MegaMoE scheduler, launcher and device synchronization, and Together AI Part 2. Promoted F039–F040 and updated F038. Open checks include matched-operator comparisons, per-change MoE latency, and serving tail latency. [[39]](#ref-39) [[40]](#ref-40) [[41]](#ref-41) [[42]](#ref-42)
+
+<details>
+<summary>Exact Discovery queries (12 total)</summary>
+
+**English**
+
+1. `site:github.com/DeepSeek-AI OR site:github.com/deepseek-ai DeepEP DeepGEMM MegaMoE 2026 September December fine grained scheduling`
+2. `NVIDIA 2026 September December inference megakernel persistent kernel launch overhead dependencies prefetch`
+3. `Meta Google OpenAI ByteDance Alibaba 2026 inference megakernel compiler launch transitions fine grained dependencies`
+4. `DeepSeek technical blog DeepEP DeepGEMM routing compute communication overlap 2026`
+5. `site:github.com/togethercomputer "megakernels" "PDL" "prefetch" 2026 blog`
+6. `site:github.com OR site:engineering.fb.com OR site:research.google/blog 2026 inference persistent kernel scheduling dependencies prefetch MoE ByteDance Alibaba`
+
+**Chinese**
+
+7. `2026年9月 10月 11月 12月 DeepSeek MegaMoE DeepEP DeepGEMM 融合 内核 细粒度 依赖 通信 计算 重叠`
+8. `大模型推理 MegaKernel 持久化内核 kernel launch 开销 预取 中间结果复用 2026 英伟达 字节 阿里`
+
+**Russian**
+
+9. `2026 мегаядеро LLM инференс persistent kernel запусков мелкозернистые зависимости prefetch промежуточные данные`
+10. `DeepSeek DeepEP DeepGEMM MegaMoE перекрытие вычислений и коммуникаций ядро ноябрь 2026`
+11. `site:yandex.ru OR site:habr.com 2026 инференс MoE перекрытие вычислений коммуникаций ядро CUDA граф зависимостей`
+12. `site:sberdevices.ru OR site:github.com/sberdevices 2026 LLM инференс fused kernel запуск ядер предвыборка зависимость`
+
+</details>
+
+**Follow-up search coverage · December 11.** The 12 Discovery queries, one English Filtering query and four follow-up queries bring the total to 17 (7 English, 3 Chinese, 7 Russian). The Chinese search led to DeepSeek’s primary releases. Two Russian-language results illustrate why the language of discovery and the origin of evidence are recorded separately. [[40]](#ref-40) [[41]](#ref-41)
+
+| Follow-up query | Language |
+|---|---|
+| `MegaKernel мегаядра инференс CUDA DeepSeek Яндекс Сбер 2026` | Russian |
+| `DeepSeek MegaMoE 融合 通信 计算 调度 2026 技术` | Chinese |
+| `"мегаядра" GPU инференс` | Russian |
+| `"MegaKernel" "инференс"` | Russian |
+
+- **Duplicate.** A [Russian translation of Together AI’s post](https://dev48.org/ru/articles/v-proshlom-godu-my-sozdali-megakernely-v-etom-udalili-ih-put-k-together-compiler) describes the same experiment as F040. Its measurements count once under Together AI. [[42]](#ref-42)
+- **Defer.** A [Russian-language lead](https://neuralbox.tech/runanywhereai-trnrt) points to [RunAnywhere’s trnrt repository](https://github.com/RunanywhereAI/trnrt). RunAnywhere describes one kernel per layer half on Trainium2. The repository was created October 30 and last pushed December 7 when checked December 11, 2026. The first public date of the NKI feature remains unverified. RunAnywhere is an independent developer. Its reported performance includes other changes. Keep this as a partial-layer ASIC lead pending a dated revision and an isolated comparison.
+
+**Synthesis checkpoint · December 11.** Runtime-verified `gpt-6.2-astra`, requested high effort (session `01a263aa-17e5-7d73-b3a2-6023c7610025`). Updated the four-problem section with DeepSeek’s optional normalization, locality-aware scheduling and correctness fixes, plus Together AI’s bandwidth limit and separate-kernel comparison. Isolated DeepSeek timings and an independent matched-operator reproduction of Together AI’s result remain open. [F038](#f038) · [F039](#f039) · [F040](#f040) [[40]](#ref-40) [[41]](#ref-41) [[42]](#ref-42)
+
+### Together AI backward-reference Discovery checkpoint · 2026-12-14
+
+**Stage:** Discovery · **model:** `gpt-6-luna` · **requested effort:** high; runtime metadata verified by parent (session `01a2753a-d459-7ea2-9b0d-fffdb0f270dc`). **Scope:** backward-reference tracing from the Together AI post only, with the requested window 2024-12-14–2026-12-14. No broad web searches; no REPORT or charter edits. Existing source IDs are reused for the Together post [[42]](#ref-42) and the Hazy Research post [[38]](#ref-38).
+
+| Candidate / date | Reachability path and link evidence | Discovery relevance / boundary | Filtering |
+|---|---|---|---|
+| [Look Ma, No Bubbles! Designing a Low-Latency Megakernel for Llama-1B](https://hazyresearch.stanford.edu/blog/2025-05-27-no-bubbles) · 2025-05-27 | Together post → Hazy post: the word “megakernels” in the sentence “some of the first AI megakernels” is linked to this post (depth 1). | Earlier whole-model Llama-1B implementation; persistent SM instruction scheduling, shared-memory paging, dependency counters, and chunk-level MLP readiness. | **Keep as dated background.** Shared Together/Hazy lineage, not independent corroboration. |
+| [HazyResearch/Megakernels](https://github.com/HazyResearch/Megakernels) · first public code date unknown | Hazy post → repository: “open-sourcing all of our code here” (depth 2). The repo page exposes `demos/low-latency-llama` and a ThunderKittens submodule pinned at `664c108`. GitHub API date/revision lookup failed in this environment. | Primary implementation lead for the whole-model kernel and interpreter. | **Defer.** The current repository page is reachable, but a dated revision was not pinned; do not infer publication date from current branch contents. |
+| [NVIDIA CUDA C++ Programming Guide](https://docs.nvidia.com/cuda/cuda-c-programming-guide/) · publication/revision date unknown | Hazy post → CUDA docs: “Programmatic Dependent Launch” is linked from its launch-ahead discussion (depth 2). The page could not be opened in the web reader. | Technical background for the coarse PDL dependency boundary. | **Defer.** Unopened and undated documentation, not a MegaKernel result. |
+| [ThunderMLA: FlashMLA, Faster and Fused-er!](https://hazyresearch.stanford.edu/blog/2025-03-04-thundermla) · 2025-03-04 | Hazy post → ThunderMLA: “infrastructure underlying ThunderMLA” (depth 2). | Same interpreter/template lineage; its measured target is an attention decode kernel, below layer-or-model scope. | **Exclude from qualifying results.** Keep as attribution only; attention-kernel fusion is below scope. |
+| [Together Compiler: Continual Compilation for AI inference](https://www.together.ai/blog/together-compiler-continual-compilation-for-ai-inference) · 2026-11-04 | Together post → this article: the body says “You can read much more about this through our Tiered Persistent Engine in our earlier blog post” and links “earlier blog post” (depth 1). | Later compiler endpoint: persistent hot-reload engines, agent experiment throughput/fidelity, cost model, and a Llama-1B Megakernel comparison. | **Keep.** Relevant agent/compiler system; same Together/Hazy research lineage as the root, not an independent origin. |
+| [Together Compiler: Continual Compilation for AI Inference](https://arxiv.org/abs/2611.14681) · 2026-11-10, v1 | Together Compiler article → arXiv: its “Paper” link resolves to arXiv:2611.14681 (depth 2). The intervening article is linked directly from root text as above. | Primary paper on the persistent engine and continual agent loop; reports up to 1.7× over hand-written MegaKernels for Llama 1B, plus wider engine comparisons. | **Keep; deduplicate with the blog as one origin.** Favor the dated paper for detailed technical verification. |
+| [MegaMoE in FlashInfer: Fused Expert-Parallel MoE Kernels](https://flashinfer.ai/2026/09/22/mega-moe.html) · 2026-09-22 | Root post → named system “FlashInfer’s MegaMoE” in the sentence reporting 17% faster after factoring dispatch into its own kernel (depth 1; exact-name lookup resolved the primary post). | Inference MoE layer with fused and split backends and a fused-backend crossover. | **Keep.** Directly pertinent inference-layer split/fused decision; author-reported root comparison needs matched-workload checking. |
+| [Mixture-of-Kittens: MoE Megakernel for NVL72s](https://arxiv.org/abs/2609.36070) · 2026-09-28, v1; [Cursor engineering post](https://cursor.com/blog/mixture-of-kittens) · 2026-08-04 | Root post → named system “Mixture of Kitten’s MoE megakernel” in the sentence comparing dispatch moved to the copy engine (depth 1; exact-name lookup resolved the paper and origin post). | The primary paper and post describe a whole MoE layer on NVL72s with communication-compute overlap, but explicitly for training. | **Defer as comparator.** The root cites it in an inference claim, while the source describes training; verify the exact MoK port/workload before treating the 6.9% figure as in-scope evidence. The two artifacts are one origin. |
+
+**Lineage and coverage.** The root post’s Megakernel account is explicitly connected to the Hazy implementation; Dylan Lim and Simran Arora appear as authors on both posts, and Hazy thanks Together AI for GPU resources. Count this as one shared Together/Hazy line. The FlashInfer and Cursor/MoK sources are separate organizations, but MoK’s source is training-focused; FlashInfer provides a distinct in-window inference layer result. **Ten unique content artifact pages were opened:** Together root, Hazy Llama-1B post, Hazy repository, ThunderMLA post, Together Compiler blog, alphaXiv paper landing page, arXiv Together Compiler paper, FlashInfer MegaMoE post, MoK arXiv paper, and Cursor MoK post. **One additional pertinent link was screened but inaccessible:** NVIDIA CUDA guide. Excluding two exact-name resolution lookups, **broad search queries: 0; targeted lookup queries: 2** (Mixture-of-Kittens and FlashInfer MegaMoE). No dated 2024 artifact was found on the traced path. Related-post cards, nav, footers and author profiles were not followed. GitHub API reads for Hazy and FlashInfer could not connect; no revision dates are claimed.
+
+**Filtering checkpoint · 2026-12-14.** **Stage:** Filtering · **model:** `gpt-6-luna` · **requested effort:** high; same runtime-verified route as Discovery. Reviewed only artifacts in this reference path. Keep: dated whole-model Hazy background, in-window Together Compiler blog/paper, and FlashInfer’s in-scope inference layer post. Defer: Hazy code pending a pinned dated commit, undated inaccessible CUDA documentation, and Mixture-of-Kittens pending evidence that the cited copy-engine comparison uses an inference-relevant implementation. Exclude: ThunderMLA result because it measures attention-kernel fusion below the specified layer/model scope. Together Compiler blog/paper are duplicates within one origin. No findings or report edits in this stage.
+
+**Analysis checkpoint · 2026-12-14.** **Stage:** Analysis · **model:** `gpt-6.2-sol` · **requested effort:** medium; runtime metadata verified by parent (session `01a27540-6068-7111-ad33-45273c1d56e1`). Updated [F031](#f031) and [F040](#f040), and added [F041](#f041) and [F042](#f042). Verified six qualifying artifacts in detail (Hazy blog and pinned code, Together root, Together Compiler blog and v1 paper, FlashInfer blog), from two inference research origins. Also checked Cursor's blog and arXiv abstract as comparator context. No additional discovery queries. June 2 pins the inspected Hazy code after the May 27 blog. No dated 2024 artifact reached. [[38]](#ref-38) [[42]](#ref-42) [[43]](#ref-43) [[44]](#ref-44) [[45]](#ref-45) [[46]](#ref-46)
+
+- **Open.** Reproducing the copy-engine result requires the MoK revision or port and the matched inference workload and GB300 layout. The 17% FlashInfer split requires a matched dispatch-only ablation. The traced path supplies no independent reproduction of either comparison. [[42]](#ref-42) [[44]](#ref-44) [[45]](#ref-45) [[46]](#ref-46)
+
+**Synthesis checkpoint · 2026-12-14.** Synthesis used `gpt-6.2-astra` at the requested high effort, verified by the parent against session `01a27544-200b-73e3-802d-cd99c1847ac9`. The report’s [two-year trace](REPORT.md#two-year-trace-from-together-ai) draws on [F031](#f031), [F040](#f040), [F041](#f041) and [F042](#f042). Discovery opened ten pages and screened one inaccessible guide, using two exact-name lookups and zero broad queries. Analysis verified six qualifying primary artifacts across two inference research origins. Evidence begins in May 2025 and ends in November 2026. Attribution still requires matched operator and precision baselines, the exact Mixture-of-Kittens inference comparator, and independent reproduction. [[38]](#ref-38) [[42]](#ref-42) [[43]](#ref-43) [[44]](#ref-44) [[45]](#ref-45) [[46]](#ref-46)
+
 ## Sources
 
 <a id="ref-5"></a>[5] Xinwei Qiang et al.. [Understanding GPU Megakernels: Why Residency Can Mislead](https://arxiv.org/html/2611.00495v1). [Submission history](https://arxiv.org/abs/2611.00495). 2026-10-31. §§3–6.
@@ -267,3 +387,19 @@ The December 9 pass used Discovery and Filtering on runtime-verified `gpt-6-luna
 <a id="ref-37"></a>[37] Jinkun Lin, Byungsoo Oh and Rachee Singh. [MegaOps: A Kernel Overlapping Framework with PyTorch-like Modularity and Megakernel Performance](https://arxiv.org/html/2611.16248v1). 2026-11-12. §§2.2–2.3, 5.1–5.2, Figs. 4–6 and Appendix C.
 
 <a id="ref-38"></a>[38] Hazy Research. [Look Ma, No Bubbles! Designing a Low-Latency Megakernel for Llama-1B](https://hazyresearch.stanford.edu/blog/2025-05-27-no-bubbles). 2025-05-27. Fig. 1 and benchmark description.
+
+<a id="ref-39"></a>[39] DeepSeek-AI. [DeepGEMM public release #304 introducing MegaMoE](https://github.com/deepseek-ai/DeepGEMM/pull/304). Opened 2026-04-16; merged 2026-04-17 at `7f2a703ed51ac1f7af07f5e1453b2d3267d37d50`. Background.
+
+<a id="ref-40"></a>[40] DeepSeek-AI. [DeepGEMM public release #462](https://github.com/deepseek-ai/DeepGEMM/pull/462). Opened and merged 2026-09-30 at `057ca5964aae0879ff2e0eb71ee05a3cb0ba3df7`. [Pinned domain-aware scheduler](https://github.com/deepseek-ai/DeepGEMM/blob/057ca5964aae0879ff2e0eb71ee05a3cb0ba3df7/deep_gemm/include/deep_gemm/scheduler/mega_moe.cuh#L344-L370).
+
+<a id="ref-41"></a>[41] DeepSeek-AI. [DeepGEMM public release #525](https://github.com/deepseek-ai/DeepGEMM/pull/525). Opened and merged 2026-11-26 at `09e7d8e7edfb12b84042526bff814844b2c1dbbf`. [Pinned FP8×FP4 launcher](https://github.com/deepseek-ai/DeepGEMM/blob/09e7d8e7edfb12b84042526bff814844b2c1dbbf/csrc/jit_kernels/impls/sm100_fp8_fp4_mega_moe_inference.hpp#L223-L240) and [device implementation](https://github.com/deepseek-ai/DeepGEMM/blob/09e7d8e7edfb12b84042526bff814844b2c1dbbf/deep_gemm/include/deep_gemm/impls/sm100_fp8_fp4_mega_moe_inference.cuh), lines 434–443, 575–582, 802–813, 1482–1593.
+
+<a id="ref-42"></a>[42] Dylan Lim, Reyna Abhyankar and Simran Arora (Together AI). [Last year we built megakernels. This year we deleted them](https://www.together.ai/blog/road-to-together-compiler). Published 2026-11-16, checked 2026-12-14. Parts 2–3 cover benchmarks, memory overlap, BlockIR and agent scaffolding. Code revisions unstated.
+
+<a id="ref-43"></a>[43] HazyResearch/Megakernels. [June 2, 2025 snapshot](https://github.com/HazyResearch/Megakernels/commit/7309cec801537b61fea3b50d7dfe454a6cde578e). [Llama GPU kernel binding](https://github.com/HazyResearch/Megakernels/blob/7309cec801537b61fea3b50d7dfe454a6cde578e/demos/low-latency-llama/llama.cu#L26-L52), [host DAG](https://github.com/HazyResearch/Megakernels/blob/7309cec801537b61fea3b50d7dfe454a6cde578e/megakernels/demos/latency/scheduler.py#L244-L262) and [device interpreter](https://github.com/HazyResearch/Megakernels/blob/7309cec801537b61fea3b50d7dfe454a6cde578e/include/megakernel.cuh#L119-L171).
+
+<a id="ref-44"></a>[44] Anerudhan Gopal et al. (FlashInfer). [MegaMoE in FlashInfer: Fused Expert-Parallel MoE Kernels](https://flashinfer.ai/2026/09/22/mega-moe.html). Dated 2026-09-22, checked 2026-12-14. Usage, vLLM EP8 results, kernel and split-path microbenchmarks, accuracy gate. Web revision history unpinned.
+
+<a id="ref-45"></a>[45] Reyna Abhyankar et al. (Together AI). [Together Compiler: Continual Compilation for AI Inference](https://arxiv.org/html/2611.14681v1). [Submission history](https://arxiv.org/abs/2611.14681), v1 submitted 2026-11-10. First public technical description [Together Compiler engineering post](https://www.together.ai/blog/together-compiler-continual-compilation-for-ai-inference), 2026-11-04. Paper §§4.2–4.4, §§5.1–5.2, Fig. 6, Appendices A.2, C.1–C.2 and [Fig. 13(c), PDF page 27](https://arxiv.org/pdf/2611.14681v1#page=27).
+
+<a id="ref-46"></a>[46] Stuart Sul et al. (Cursor). [Mixture-of-Kittens engineering post](https://cursor.com/blog/mixture-of-kittens), 2026-08-04. [Mixture-of-Kittens: MoE Megakernel for NVL72s](https://arxiv.org/abs/2609.36070v1), v1 submitted 2026-09-28. Training comparator.

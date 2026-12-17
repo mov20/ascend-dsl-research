@@ -4,6 +4,10 @@
 
 Identify recent advances in compiling heterogeneous MegaKernels for low-latency AI inference and assess which are worth prototyping for Ascend 950 and future generations. Use **September 10–December 8, 2026, inclusive** as the initial 90-day window. Date each change by its first public technical artifact. Keep this investigation’s evidence and conclusions in this directory. Focus on industry and academia. Don't analyze Ascend Ecosystem as it is target for research and not it's source.
 
+## Current pass — two-year reference trace
+
+Requested by Oleg on December 14, 2026: analyze MegaKernel developments during **December 14, 2024–December 14, 2026**, starting from Together AI’s [Road to Together Compiler](https://www.together.ai/blog/road-to-together-compiler). Follow relevant references in the article, then their references, initially up to two reference steps from the starting article. Include hyperlinks and explicitly named works or systems; exact-title lookups may resolve the latter to their original artifacts. Record each parent-to-source path. Exclude navigation and related-post recommendations. Use older foundations only as dated background. Do not run a broad topic search or add unrelated sources from the earlier investigation. Keep the original 90-day pass as historical evidence.
+
 ## Research directions
 
 | Priority | Area | Focus |
