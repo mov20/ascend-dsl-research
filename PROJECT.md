@@ -47,6 +47,7 @@ Research and development of alternative programming languages and DSLs for the H
 - [ ] Target audience for the DSL? (ML engineers, kernel developers?)
 - [x] IR strategy: **MLIR** (decided)
 - [ ] Licensing / open-source plan?
+- [ ] Add other models (non-OpenAI providers) for independent critical review in the research skill
 
 ## Process Rules
 
