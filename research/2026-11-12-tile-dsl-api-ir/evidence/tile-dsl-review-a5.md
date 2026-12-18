@@ -2,7 +2,7 @@
 
 **Historical review of the original longer draft, before the 2026-12-08 condensation.**
 
-Reviewed `tile-dsl-api-ir-comparison.md` in one source-only pass against the five snapshots in `tile-dsl-source-baseline.json` (2026-11-12). Scope includes the API table, existing pipelines, P1–P5 proposal, conclusions and GEMM trace. No network, builds, compiler execution or hardware tests were used. Severity measures the consequence if wording becomes an implementation contract; omissions below are not demonstrated runtime bugs.
+Reviewed `../REPORT.md` in one source-only pass against the five snapshots in `tile-dsl-source-baseline.json` (2026-11-12). Scope includes the API table, existing pipelines, P1–P5 proposal, conclusions and GEMM trace. No network, builds, compiler execution or hardware tests were used. Severity measures the consequence if wording becomes an implementation contract; omissions below are not demonstrated runtime bugs.
 
 ## Findings
 

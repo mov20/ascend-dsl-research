@@ -35,7 +35,7 @@ All counts above: [[1]](#ref-1). Of the RingBuffer call sites, 423 in 48 files r
 
 ## Sources
 
-<a id="ref-1"></a>**[1]** [Compact call-site counts](cannbot-sample-usage.json), reproduced by [audit_cannbot_samples.py](../scripts/audit_cannbot_samples.py).
+<a id="ref-1"></a>**[1]** [Compact call-site counts](cannbot-sample-usage.json), reproduced by [audit_cannbot_samples.py](audit_cannbot_samples.py).
 
 <a id="ref-2"></a>**[2]** Current Buffer signature used inside sample wrapper: [source](https://gitcode.com/cann/cannbot-dsl/blob/fc438d3ef03129929eb8faae3906365b3162f163/samples/attention/flash_attn/flash_attn.py#L132-L137).
 
@@ -60,10 +60,10 @@ All counts above: [[1]](#ref-1). Of the RingBuffer call sites, 423 in 48 files r
 <a id="ref-12"></a>**[12]** Declared sample hardware/toolchain versions: [source](https://gitcode.com/cann/cannbot-dsl/blob/fc438d3ef03129929eb8faae3906365b3162f163/README.md#L34-L43).
 
 
-To reproduce the compact summary from the pinned checkout:
+To reproduce the compact summary from the pinned checkout, run this command in the evidence directory.
 
 ```bash
-python3 scripts/audit_cannbot_samples.py --repo /path/to/cannbot-dsl --output /tmp/cannbot-sample-summary.json
+python3 audit_cannbot_samples.py --repo /path/to/cannbot-dsl --output /tmp/cannbot-sample-summary.json
 ```
 
 Use `--include-call-sites` to generate the full call-site manifest outside the repository.

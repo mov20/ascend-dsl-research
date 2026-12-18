@@ -1,5 +1,7 @@
 # Tile DSL APIs and IR layers — 12 November 2026 snapshot
 
+[Research scope](RESEARCH.md) · [Findings and evidence](FINDINGS.md)
+
 **Historical research, not a current API reference.** Sources were synchronized on **2026-11-12** and pinned below. This note was condensed on **2026-12-08** without refreshing repositories. Findings came from source and sample inspection; kernels were not compiled or run. The proposed stack is not implemented.
 
 ## 1. API abstraction and responsibilities
@@ -24,7 +26,7 @@ Examples are independent fragments. `ct` = `cuda.tile`, `at` = `asctile`, `asc` 
 
 **Important limits:** `at.matmul()` returns a new result, but that result is not a legal `matmul_acc` accumulator: use `zeros_acc`. Reduction input/result dtypes and trees differ by API; never infer fp32 accumulation from a container name. TileLang's A5 codegen and planner had conflicting memory limits. Exact signatures, flags, absent-feature findings and capacity constants need rechecking before current implementation work. [[78]](#ref-78) [[79]](#ref-79) [[80]](#ref-80) [[81]](#ref-81) [[82]](#ref-82)
 
-CANNBot sample use supports practical adoption: `Buffer` occurred in 50 files, `RingBuffer` in 58, `matmul` in 53 and `vreduce_sum` in 29, across 116 Python files. Compatibility branches show version-sensitive signatures. These are authored calls, not device-test results or proof of automatic fusion. See the [sample evidence](tile-dsl-evidence-cannbot-samples.md) and [documentation site](https://cannbot-dsl.gitcode.com/en/). [[83]](#ref-83) [[84]](#ref-84)
+CANNBot sample use supports practical adoption: `Buffer` occurred in 50 files, `RingBuffer` in 58, `matmul` in 53 and `vreduce_sum` in 29, across 116 Python files. Compatibility branches show version-sensitive signatures. These are authored calls, not device-test results or proof of automatic fusion. See the [sample evidence](evidence/tile-dsl-evidence-cannbot-samples.md) and [documentation site](https://cannbot-dsl.gitcode.com/en/). [[83]](#ref-83) [[84]](#ref-84)
 
 ## 2. Existing pipelines and proposed IR layers
 
@@ -144,9 +146,9 @@ The reference sample uses DataCopy/MTE2 for GM→L1 and LoadData/MTE1 for L1→L
 
 Keep two API entry levels: tile expressions and explicit buffers/registers. Separate Vector and Cube lowering while sharing effects and memory analysis. Define aliasing, precision, accumulator and asynchronous-completion contracts before considering pass reuse. A shared MLIR base or AscendC target does not establish compatible dialects. These are architecture recommendations, not measured performance results. [[2]](#ref-2) [[4]](#ref-4) [[74]](#ref-74) [[86]](#ref-86) [[87]](#ref-87)
 
-The original [A5 review](tile-dsl-review-a5.md) and [compiler review](tile-dsl-review-compiler.md) preserve findings and resolutions. They reviewed the longer draft; this condensed edition preserves the corrected accumulator, initialization, numerical and resource contracts. There was no hardware execution.
+The original [A5 review](evidence/tile-dsl-review-a5.md) and [compiler review](evidence/tile-dsl-review-compiler.md) preserve findings and resolutions. They reviewed the longer draft; this condensed edition preserves the corrected accumulator, initialization, numerical and resource contracts. There was no hardware execution.
 
-All observations refer to these **2026-11-12** snapshots. [Baseline metadata](tile-dsl-source-baseline.json) records the method and limitations. Supporting evidence: [PyAsc/CANNBot](tile-dsl-evidence-ascend.md), [cuTile/TileLang](tile-dsl-evidence-tiles.md), [AscendC](tile-dsl-evidence-ascendc.md).
+All observations refer to these **2026-11-12** snapshots. [Baseline metadata](evidence/tile-dsl-source-baseline.json) records the method and limitations. Supporting evidence: [PyAsc/CANNBot](evidence/tile-dsl-evidence-ascend.md), [cuTile/TileLang](evidence/tile-dsl-evidence-tiles.md), [AscendC](evidence/tile-dsl-evidence-ascendc.md).
 
 | Repository | Branch | Commit |
 |---|---|---|
@@ -323,7 +325,7 @@ All observations refer to these **2026-11-12** snapshots. [Baseline metadata](ti
 
 <a id="ref-82"></a>**[82]** [`src/transform/ascend_memory_planning.cc:35–39`](https://github.com/tile-ai/tilelang-ascend/blob/4805777d691b0c586e647fc0f975fa4cc306c00e/src/transform/ascend_memory_planning.cc#L35-L39). Also [`src/transform/ascend_memory_planning.cc:106–118`](https://github.com/tile-ai/tilelang-ascend/blob/4805777d691b0c586e647fc0f975fa4cc306c00e/src/transform/ascend_memory_planning.cc#L106-L118).
 
-<a id="ref-83"></a>**[83]** CANNBot source-use census: [compact counts](cannbot-sample-usage.json), [method and sample links](tile-dsl-evidence-cannbot-samples.md), and [reproduction script](../scripts/audit_cannbot_samples.py). Counts describe authored calls, not successful execution.
+<a id="ref-83"></a>**[83]** CANNBot source-use census: [compact counts](evidence/cannbot-sample-usage.json), [method and sample links](evidence/tile-dsl-evidence-cannbot-samples.md), and [reproduction script](evidence/audit_cannbot_samples.py). Counts describe authored calls, not successful execution.
 
 <a id="ref-84"></a>**[84]** Buffer signature detection and compatibility branch: [samples/vector/engram_gate/engram_gate.py:46–61](https://gitcode.com/cann/cannbot-dsl/blob/fc438d3ef03129929eb8faae3906365b3162f163/samples/vector/engram_gate/engram_gate.py#L46-L61).
 

@@ -42,7 +42,7 @@
   ],
   "support": {
     "sample_summary": "cannbot-sample-usage.json",
-    "sample_method": "../scripts/audit_cannbot_samples.py",
+    "sample_method": "audit_cannbot_samples.py",
     "reviews": [
       "tile-dsl-review-a5.md",
       "tile-dsl-review-compiler.md"

@@ -2,7 +2,7 @@
 
 **Historical review of the original longer draft, before the 2026-12-08 condensation.**
 
-Reviewed the complete `tile-dsl-api-ir-comparison.md` and its pinned baseline on 2026-11-12. Findings below refer to the original reviewed text, before subsequent corrections. This was one focused source review, with no network access, builds, generated-code inspection, or device execution.
+Reviewed the complete `../REPORT.md` and its pinned baseline on 2026-11-12. Findings below refer to the original reviewed text, before subsequent corrections. This was one focused source review, with no network access, builds, generated-code inspection, or device execution.
 
 ## Findings
 
