@@ -29,6 +29,20 @@ Delegate each required stage to a separate agent. Set `model`, `reasoning_effort
 
 Save a compact checkpoint in `FINDINGS.md` after each stage with date, mode, scope, verified model, requested effort and affected IDs. Pass only the investigation path, relevant headings or IDs and open questions. Reuse completed work when its scope and evidence still match. Record actual token usage if exposed, otherwise mark it unknown. Respect any user budget and checkpoint unfinished work when exhausted.
 
+## OpenCode routing (DeepSeek)
+
+When running the investigation from OpenCode, keep the same stages, outputs and checkpoints, but use this routing instead of the table above:
+
+| Stage | Model | Saved result |
+|---|---|---|
+| Discovery | `deepseek/deepseek-flash` | Under **Open leads** in `FINDINGS.md`, list candidate URLs, publication dates and one-line relevance notes. |
+| Filtering | `deepseek/deepseek-flash` | Annotate each lead in place with keep, defer, duplicate or exclude and a reason. Link duplicates to originals. |
+| Analysis | `deepseek/deepseek-v4-pro` | Verify shortlisted claims and update dated findings, citations, counterevidence and gaps. |
+| Critical review (Deep only) | `opencode/deepseek-v4.1-flash-free` | Record challenges and their disposition under **Open leads**. |
+| Synthesis | `deepseek/deepseek-v4-pro` | Update `REPORT.md` from verified evidence. Return unresolved claims to **Open leads**. |
+
+Delegate each stage with a fresh OpenCode subagent. Pass the model explicitly as `providerID/modelID` and omit `sessionID` for a clean context. OpenCode has no separate effort or fork parameters, so put any depth instructions in the prompt. Verify each model exists in runtime model metadata before delegating; if one is unavailable, stop and ask before substituting. Record the model used in the stage checkpoint.
+
 ## Independent critical review
 
 Give the reviewer the charter, findings and primary links without a proposed conclusion. Recheck the strongest and most consequential claims against the originals. Seek a competing explanation, an independent counterexample, missing source families and a result that would overturn the conclusion. For each material challenge, cite the affected ID and evidence and recommend retaining, narrowing or withholding the claim. Synthesis must address each challenge. Leave unresolved disputes visible and withhold unsupported conclusions.
