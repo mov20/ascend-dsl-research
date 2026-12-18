@@ -17,6 +17,10 @@ Invoke with `$investigation-research <investigation-directory> [quick|standard|d
 
 ## Model Routing
 
+Two routing options are supported: the default routing below when its listed models are available, or [OpenCode routing (DeepSeek)](#opencode-routing-deepseek) when running from OpenCode. Both use the same stages, outputs and checkpoints.
+
+### Default routing
+
 Delegate each required stage to a separate agent. Set `model`, `reasoning_effort` and `fork_turns="none"` explicitly. Verify each model against runtime metadata. The request or agent's self-report alone is insufficient. If a route is unavailable, differs or cannot be verified, name the affected stage and ask before substituting.
 
 | Stage | Model | Effort | Saved result |
@@ -31,7 +35,7 @@ Save a compact checkpoint in `FINDINGS.md` after each stage with date, mode, sco
 
 ## OpenCode routing (DeepSeek)
 
-When running the investigation from OpenCode, keep the same stages, outputs and checkpoints, but use this routing instead of the table above:
+When running the investigation from OpenCode, use the alternative routing below; keep the same stages, outputs and checkpoints:
 
 | Stage | Model | Saved result |
 |---|---|---|
