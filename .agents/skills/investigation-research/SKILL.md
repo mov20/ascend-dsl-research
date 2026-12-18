@@ -17,6 +17,10 @@ Invoke with `$investigation-research <investigation-directory> [quick|standard|d
 
 ## Model Routing
 
+Two routing options are supported: the default routing (OpenAI) below when its listed models are available, or [OpenCode routing (DeepSeek)](#opencode-routing-deepseek) when running from OpenCode. Both use the same stages, outputs and checkpoints.
+
+### Default routing (OpenAI)
+
 Delegate each required stage to a separate agent. Set `model`, `reasoning_effort` and `fork_turns="none"` explicitly. Verify each model against runtime metadata. The request or agent's self-report alone is insufficient. If a route is unavailable, differs or cannot be verified, name the affected stage and ask before substituting.
 
 | Stage | Model | Effort | Saved result |
@@ -28,6 +32,24 @@ Delegate each required stage to a separate agent. Set `model`, `reasoning_effort
 | Synthesis | `gpt-6.3-astra` | medium | Update `REPORT.md` from verified evidence. Return unresolved claims to **Open leads**. |
 
 Save a compact checkpoint in `FINDINGS.md` after each stage with date, mode, scope, verified model, requested effort and affected IDs. Pass only the investigation path, relevant headings or IDs and open questions. Reuse completed work when its scope and evidence still match. Record actual token usage if exposed, otherwise mark it unknown. Respect any user budget and checkpoint unfinished work when exhausted.
+
+## OpenCode routing (DeepSeek)
+
+When running the investigation from OpenCode, use the alternative routing below; keep the same stages, outputs and checkpoints:
+
+| Stage | Model | Saved result |
+|---|---|---|
+| Discovery | `deepseek/deepseek-flash` | Under **Open leads** in `FINDINGS.md`, list candidate URLs, publication dates and one-line relevance notes. |
+| Filtering | `deepseek/deepseek-flash` | Annotate each lead in place with keep, defer, duplicate or exclude and a reason. Link duplicates to originals. |
+| Analysis | `deepseek/deepseek-v4-pro` | Verify shortlisted claims and update dated findings, citations, counterevidence and gaps. |
+| Critical review (Deep only) | `deepseek/deepseek-v4-pro` | Record challenges and their disposition under **Open leads**. |
+| Synthesis | `deepseek/deepseek-v4-pro` | Update `REPORT.md` from verified evidence. Return unresolved claims to **Open leads**. |
+
+Use `deepseek-flash` for the high-volume discovery/filtering passes and `deepseek-v4-pro` for the verification-heavy analysis, review and synthesis. Critical review and Synthesis share `deepseek/deepseek-v4-pro`, so the review is fresh-context but not model-independent (see limitation below).
+
+Delegate each stage with a fresh OpenCode subagent. Pass the model explicitly as `providerID/modelID` and omit `sessionID` for a clean context. OpenCode has no separate effort or fork parameters, so put any depth instructions in the prompt. Verify each model exists in runtime model metadata before delegating; if one is unavailable, stop and ask before substituting. Record the model used in the stage checkpoint.
+
+This route provides fresh-context, role-separated review, not model-independent review: Analysis, Critical review and Synthesis share the same model family. Note that limitation in the critical-review checkpoint. Adding non-OpenAI models for independent critical review is tracked in `PROJECT.md` open questions.
 
 ## Independent critical review
 
