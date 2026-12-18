@@ -38,7 +38,7 @@ When running the investigation from OpenCode, keep the same stages, outputs and 
 | Discovery | `deepseek/deepseek-flash` | Under **Open leads** in `FINDINGS.md`, list candidate URLs, publication dates and one-line relevance notes. |
 | Filtering | `deepseek/deepseek-flash` | Annotate each lead in place with keep, defer, duplicate or exclude and a reason. Link duplicates to originals. |
 | Analysis | `deepseek/deepseek-v4-pro` | Verify shortlisted claims and update dated findings, citations, counterevidence and gaps. |
-| Critical review (Deep only) | `opencode/deepseek-v4.1-flash-free` | Record challenges and their disposition under **Open leads**. |
+| Critical review (Deep only) | `deepseek/deepseek-v4-pro` | Record challenges and their disposition under **Open leads**. |
 | Synthesis | `deepseek/deepseek-v4-pro` | Update `REPORT.md` from verified evidence. Return unresolved claims to **Open leads**. |
 
 Delegate each stage with a fresh OpenCode subagent. Pass the model explicitly as `providerID/modelID` and omit `sessionID` for a clean context. OpenCode has no separate effort or fork parameters, so put any depth instructions in the prompt. Verify each model exists in runtime model metadata before delegating; if one is unavailable, stop and ask before substituting. Record the model used in the stage checkpoint.
