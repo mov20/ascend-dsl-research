@@ -43,6 +43,8 @@ When running the investigation from OpenCode, keep the same stages, outputs and 
 
 Delegate each stage with a fresh OpenCode subagent. Pass the model explicitly as `providerID/modelID` and omit `sessionID` for a clean context. OpenCode has no separate effort or fork parameters, so put any depth instructions in the prompt. Verify each model exists in runtime model metadata before delegating; if one is unavailable, stop and ask before substituting. Record the model used in the stage checkpoint.
 
+This route provides fresh-context, role-separated review, not model-independent review: Analysis, Critical review and Synthesis share the same model family. Note that limitation in the critical-review checkpoint. **TODO: add other models (non-OpenAI providers) for independent critical review.**
+
 ## Independent critical review
 
 Give the reviewer the charter, findings and primary links without a proposed conclusion. Recheck the strongest and most consequential claims against the originals. Seek a competing explanation, an independent counterexample, missing source families and a result that would overturn the conclusion. For each material challenge, cite the affected ID and evidence and recommend retaining, narrowing or withholding the claim. Synthesis must address each challenge. Leave unresolved disputes visible and withhold unsupported conclusions.
