@@ -48,6 +48,7 @@ Research and development of alternative programming languages and DSLs for the H
 - [x] IR strategy: **MLIR** (decided)
 - [ ] Licensing / open-source plan?
 - [ ] Add other models (non-OpenAI providers) for independent critical review in the research skill
+- [ ] **Follow-up — compare Ascend CANNBot-DSL Mega MLA with AMD FlyDSL.** Trace one producer–consumer handoff in each implementation. Compare what the programmer writes and what the compiler generates for scheduling, synchronization and buffer reuse. Verify the work covered by one device launch before comparing code size or speed. Identify one dependency a higher-level DSL could express safely. [Ascend source](https://gitcode.com/cann/cannbot-dsl/blob/aaecb7b8b76486f48ed51b2909ce7369ea3f18d7/samples/attention/mega_mla/impl/mega_mla_continuous_kernel.py) · [Fusion tests](https://gitcode.com/cann/cannbot-dsl/merge_requests/507) · [AMD source](https://github.com/proaditya/aiter/blob/29711d1798ab756cd49570ee09b6fb709e84c999/aitermk/megakernels/qwen38_27b/python/aitermk_qwen38/provider/kernels/verify_m8_long.py#L495-L514)
 
 ## Process Rules
 

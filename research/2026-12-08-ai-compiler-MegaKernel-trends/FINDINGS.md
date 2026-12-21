@@ -2,7 +2,7 @@
 
 **Question.** When does combining inference operators into a MegaKernel reduce end-to-end latency, and how should a compiler schedule heterogeneous compute and communication resources?
 
-**Original investigation window:** September 10–December 8, 2026. **Current pass window:** December 14, 2024–December 14, 2026. **Last checked:** December 14, 2026. Earlier findings remain marked with their original window and dates; this pass follows only the user-directed Together AI reference path. Scope follows [RESEARCH.md](RESEARCH.md).
+**Original investigation window** September 10–December 8, 2026. **Together AI reference trace** December 14, 2024–December 14, 2026. **Historical pass** January 1, 2024–June 30, 2026, checked December 18, 2026. The historical pass addresses single-launch inference at layer scale and above. Sparse discovery, especially in 2024, limits coverage. See [RESEARCH.md](RESEARCH.md) for the original charter and [the historical search record](#historical-discovery--2024-012026-06) for the separately authorized scope.
 
 ## Summary
 
@@ -70,9 +70,9 @@ Finding IDs and source numbers retain their original values so existing citation
 The [working definition](REPORT.md#working-definition-and-investigation-scope) requires one device-kernel invocation per accelerator for an inference layer or larger region. The December 10 review contains three pre-window findings and one in-window study of separate launches.
 
 <a id="f030"></a>
-### F030 · Mirage MPK improved batch-one offline decoding against tuned engines
+### F030 · Mirage MPK schedules ready tasks on device
 
-**Fact · Background.** MPK compiles a model forward into a single launch per GPU and schedules dependency-ready tasks on device. The paper tests five models on single A100/H100/B200 GPUs at max batch sizes 1–16, with BF16, continuous batching, paged attention and fixed 64-token prompts and 1,024-token outputs. At batch one, the model/hardware results span 1.0–1.7× throughput over the faster of SGLang and vLLM. For Qwen3-8B on A100, the authors report 14.5 → 12.5 ms per decoded token, a 13.8% latency reduction. Qwen3-1.7B tensor-parallel scaling on H100 DGX reports 1.1–1.4× throughput over the serving baselines. §§6.2–6.5 give no baseline release numbers, output tolerances or online tail latencies. [[32]](#ref-32)
+**Fact · Background.** MPK compiles a model forward into a single launch per GPU and schedules dependency-ready tasks on device. Qwen3-1.7B tensor-parallel scaling on H100 DGX reports 1.1–1.4× throughput over the serving baselines. §§6.2–6.5 give no baseline release numbers, output tolerances or online tail latencies. [[32]](#ref-32)
 
 **Interpretation.** The comparison bundles scheduling and KV-page management on device, early data preparation and fewer launches. Within MPK, cross-task prefetch gave 1.2–1.3× on the Qwen3-8B final linear layer on B200, and fine-grained compute–communication overlap gave 1.1× per iteration for Qwen3-1.7B on 4× H100. These ablations change different workloads and timing boundaries. F007 provides a separate measurement inside one serving engine. [[6]](#ref-6) [[32]](#ref-32)
 
@@ -103,13 +103,11 @@ The [working definition](REPORT.md#working-definition-and-investigation-scope) r
 
 | System | Scope | Hardware and workload | Baseline | Metric and result | Limit |
 |---|---|---|---|---|---|
-| Mirage MPK | Model forward and offline engine | A100, BF16 Qwen3-8B, batch one | SGLang/vLLM | 14.5 → 12.5 ms per decoded token | Includes engine and scheduling changes. [[32]](#ref-32) |
 | ThunderKittens | Model forward in serving engine | 8× H100, Llama-70B, ShareGPT | SGLang | 7,387 → 9,043 output tok/s | Aggregate throughput. [[33]](#ref-33) |
 | FlashMoE | MoE layer | 8× H100, 16K tokens/GPU, top-2/32 | Fastest tested Megatron path | 36.9 → 7.0 ms mean forward | Different precision; Comet excluded at EP8. [[34]](#ref-34) |
 | ForgeMegakernel | Decode kernel and SGLang integration | H100 80 GB; serving uses 200 ragged GSM8K prompts | SGLang | 1.21× kernel and 1.11× serving per decoded token, geometric means | Different tested populations. [[6]](#ref-6) |
 | Weave | MoE layer and fixed decode | EP8 SM90; 30 layer workloads; five decode configs at 128 tokens/4K context | Fused DeepGEMM-MegaMoE | 1.24× layer and 1.08× fixed decode, geometric means | Fixed decode supplies no queueing or tail latency evidence. [[30]](#ref-30) |
 | VDCores | Resource-decoupled persistent executor | H100, GH200, RTX 6000 Pro; four models, fixed batches 1–8, 128 prompt/64 decode steps | Best available baseline per cell from vLLM, SGLang, MPK, TK and Torch+TK | 1.31× geometric-mean offline decode throughput, 1.68× peak, 48 cells | The inspected `fd75b8d` launcher invokes one CUDA executor with both instruction streams. This comparison varies implementations. [[35]](#ref-35) |
-| NanoFlow | Separate CUDA kernels, scheduling control | 8× A100 SXM 80 GB, Llama-2-70B, three trace datasets | TensorRT-LLM 0.8.0 | 1.91× average offline input + output throughput | Against its own sequential path with the same library and request scheduler, overlap plus nano-batching gave 1.17× on 512-input/1,024-output requests. [[36]](#ref-36) |
 | MegaOps | Separate overlapping kernels, scheduling control | One H100, Llama-3.2-1B batch one | ThunderKittens | 0.89× short-context and 1.33× long-context decode throughput | Different operators and fixed batches, with no request-level tail metrics. [[37]](#ref-37) |
 
 ## Technical challenges behind inference speed
@@ -191,6 +189,20 @@ The [working definition](REPORT.md#working-definition-and-investigation-scope) r
 **Fact · Routing sensitivity.** Together's Appendix C.1, Fig. 13(c) reports that moving dispatch to the copy engine changed MoE layer time versus Cursor's Mixture-of-Kittens by +9.7% under balanced routing and −6.9% under imbalanced routing on GB300. The paper describes large batches and leaves the exact comparator revision and inference workload configuration open. Cursor's original artifacts describe training. [[42]](#ref-42) [[45]](#ref-45) [[46]](#ref-46)
 
 **Interpretation.** The authors dropped BlockIR as the agent's editing interface after it hid host-side optimizations, and found that enforced knowledge hubs and experiment logs could slow search. The paper retains profiling and verification. Oleg's proposal for optional compiler diagnostics has a distinct test: give both agents source access and the same profiling, verification and trial budget, then measure whether the added feedback improves time to a correct, faster result. [[42]](#ref-42) [[45]](#ref-45)
+
+<a id="f043"></a>
+### F043 · Intel kept a narrow MLP's intermediate activations in registers across layers
+
+**Fact · March 26, 2024 · Priority zero.** Yuan et al. fuse the forward pass of a fixed-width, arbitrary-depth MLP on Intel Data Center GPU Max 1550. The fused SYCL kernel stages each layer's weights in shared local memory, retains intermediate activations in the general register file and writes the final output. The implementation supports widths of 16, 32, 64 and 128, with large-register mode required for the discussed eight-row mapping above width 64. In the width-64 nonlinear approximation benchmark, Table I reports 0.083 s for the SYCL inference workload and 0.236 s for the fully fused CUDA implementation on H100, a 2.84× ratio. The paper matches the workload and architecture of the MLP and measures the forward calculation. It also uses different accelerators and implementations. [[48]](#ref-48)
+
+**Interpretation.** This is a whole narrow-MLP forward pass for applications such as function approximation and neural rendering. The capacity assumptions in §III-A explain why the same register reuse cannot be assumed for wider transformer layers. The cross-device timing cannot isolate the effect of fusion. [[48]](#ref-48)
+
+<a id="f044"></a>
+### F044 · Alpha-MoE fused expert compute and local combine within a tensor-parallel shard
+
+**Fact · December 1, 2025 · Priority zero.** Alpha-MoE's FP8 W8A8 Hopper kernel takes routed tokens and runs up/gate projection, SwiGLU, activation quantization, down projection and local combine in one launch. The router and global all-reduce are outside that launch. With narrow intermediate shards, the down-projection block can keep intermediate activations in shared memory and overlap weight loading with compute. Its TP16-shaped DeepSeek microbenchmark on H100, at batch 8,192 with 256 experts plus one shared expert, hidden size 7,168 and per-shard intermediate width 128, reports 0.956 ms against 1.860 ms for the five-kernel SGLang baseline. The report also benchmarks Qwen3-Next-80B and DeepSeek-R1 in SGLang and gives a GSM8K accuracy spot check for DeepSeek-R1. [[47]](#ref-47)
+
+**Interpretation.** The approximately 1.95× kernel ratio compares the fused expert path with a baseline that also uses a different down-projection implementation. The authors identify down projection as the largest contributor. Full-layer communication and serving behavior require their own measurements. [[47]](#ref-47)
 
 <a id="f045"></a>
 ### F045 · AMD advances 64 Qwen layers inside one verification kernel
@@ -275,6 +287,44 @@ The December 9 pass used Discovery and Filtering on runtime-verified `gpt-6-luna
 </details>
 
 ## Open leads
+
+<a id="historical-discovery--2024-012026-06"></a>
+### Historical discovery · 2024-01–2026-06
+
+**Stage:** Discovery · **model:** `gpt-6-luna` · **requested effort:** high; runtime verified by parent. **Search date:** 2026-12-18. **Scope:** broad historical search authorized by Oleg, superseding the earlier Together-only reference restriction; January 2024–June 2026. Searched the same paired query concepts in five half-year windows: `"inference megakernel(s)" layer` and `"persistent fused inference" kernel`, with each window’s dates appended. Screened search results for primary artifacts, excluded superkernel and Ascend results, and cross-checked listed prior sources. Search-engine date filtering was noisy; this is a bounded candidate search, not an exhaustive bibliography. Entries below have now been filtered; decisions concern relevance, while prior sources are reused rather than duplicated.
+
+| Half-year | Primary candidate and first public date | Relevance / status |
+|---|---|---|
+| **2024 H1** | [Yuan et al., *Fully-fused Multi-Layer Perceptrons on Intel Data Center GPUs*](https://arxiv.org/abs/2403.17607), 2024-03-26 (v1) | **Keep:** single fused narrow-MLP forward across multiple layers in non-LLM applications. See [F043](#f043). [[48]](#ref-48) |
+| **2024 H2** | [Zhu et al., *NanoFlow*](https://arxiv.org/abs/2408.12757), 2024-08-22 (v1; v2 2025-05-25) | **Keep as comparator:** overlaps heterogeneous compute, memory and networking through duplicated operations and nano-batches; this is a multi-kernel serving schedule, not a persistent fused invocation. Reuse [[36]](#ref-36). |
+| **2025 H1** | [Spector et al., *Low-Latency Llama*](https://hazyresearch.stanford.edu/blog/2025-05-27-no-bubbles), 2025-05-27; [Cheng et al., Mirage MPK release](https://github.com/mirage-project/mirage), 2025-06-18 | **Keep:** Hazy reports a whole-model single-kernel decode result. MPK publicly demonstrated whole-model decode in one launch per GPU for its supported workload. [[38]](#ref-38) [[32]](#ref-32) |
+| **2025 H2** | [Spector et al., *We Bought the Whole GPU…*](https://hazyresearch.stanford.edu/blog/2025-09-28-tp-llama-main), 2025-09-28; [Aleph Alpha, *A Megakernel for Faster Tensor Parallel Inference*](https://aleph-alpha.com/wp-content/uploads/Alpha-MoE_A-Megakernel-for-Faster-Tensor-Parallel-Inference_Report.pdf), 2025-12 | **Keep as separate categories:** Hazy reports a whole-model tensor-parallel Llama-70B kernel [[33]](#ref-33); Alpha-MoE fuses the expert forward and local combine within a tensor-parallel shard. See [F044](#f044). Aleph Alpha's official blog is dated 2025-12-01; the report says December 2025, so use Dec 1 as the first public date [[47]](#ref-47). |
+| **2026 H1** | [Mirage MPK v2](https://arxiv.org/abs/2512.22219v2), 2026-06-10 | **Keep as revision, not independent origin:** updates compiler/runtime paper with multi-GPU inference results; reuse [[32]](#ref-32). Query results returned little additional primary work in this interval; coverage is limited. |
+| **Cross-window, already catalogued** | [FlashMoE](https://arxiv.org/abs/2506.04667), [VDCores](https://arxiv.org/abs/2605.03190), [DeepSeek MegaMoE](https://github.com/deepseek-ai/DeepGEMM/pull/304) | **Keep with scope labels:** FlashMoE is a single-launch distributed MoE layer [[34]](#ref-34); VDCores runs full-model decode on a persistent interpreter, with one CUDA launch in the inspected benchmark revision [[35]](#ref-35); DeepSeek MegaMoE is a fused MoE layer and dated background from April 2026 [[39]](#ref-39). These existing source numbers are reused. |
+
+**Coverage note.** Two identical query concepts were run for each of the five windows. The 2024 queries surfaced mostly later material, so the 2024 H1 Intel paper came from the parent’s supplementary discovery and was checked directly on arXiv; NanoFlow was confirmed from its arXiv record. Existing source references above were reused rather than duplicated. The 2025 and 2026 search results also surfaced later-year or non-primary pages; these were not counted as candidates. No claim of absence is made for intervals with sparse results.
+
+**Filtering checkpoint · 2026-12-18.** Runtime-verified `gpt-6-luna` / requested high effort (verification supplied by parent). Decisions above distinguish whole-model or layer-level single-launch evidence from multi-kernel comparators and compiler/runtime systems. Reused existing source IDs 34, 35, and 39; added source 47 only for the verified Alpha-MoE first-public date. No candidate was excluded as irrelevant after this pass.
+
+<a id="historical-count-ledger"></a>
+
+### Historical count ledger · 2026-12-18
+
+Count each distinct technical contribution once in its first verified half-year. The threshold is one device launch per participating GPU spanning the forward computation of a layer-scale region or more. Record which operations lie outside that launch. A new measured communication architecture counts as a contribution even when it shares a research line. Revisions and descriptions of the same contribution count once.
+
+| First public half-year | Verified contributions | Dated evidence |
+|---|---:|---|
+| 2024 H1 | 1 | March 26 · Intel narrow MLP forward across multiple layers. Non-LLM evidence. [[48]](#ref-48) |
+| 2024 H2 | 0 | August 22 · NanoFlow is a multi-kernel LLM serving comparator with operation co-scheduling. [[36]](#ref-36) |
+| 2025 H1 | 3 | May 27 · Hazy Llama-1B single-GPU decode forward. June 5 · FlashMoE single persistent dispatch–expert–combine forward per rank, measured as a layer microbenchmark. June 18 · Mirage MPK whole-model decode compilation and GPU runtime, documented in detail June 19. [[38]](#ref-38) [[34]](#ref-34) [[32]](#ref-32) |
+| 2025 H2 | 2 | September 22 · Hazy Llama-70B tensor-parallel decode over eight GPUs, with the full description and serving result dated September 28. Same line as the May work, with new in-kernel inter-GPU scheduling. December 1 · Alpha-MoE expert forward and local combine per GPU, with routing and global all-reduce outside. The December 22 MPK v1 paper documents the June release. [[33]](#ref-33) [[47]](#ref-47) [[32]](#ref-32) |
+| 2026 H1 | 2 | April 16 · DeepSeek MegaMoE FP8×FP4 dispatch–expert–combine release. May 4 · VDCores full-model offline decode on a persistent interpreter, with one CUDA launch in the previously inspected benchmark revision. The May 25 mKernel release benchmarks individual fused stages and lists full-layer fusion on its roadmap. June 10 MPK v2 revises the existing contribution. [[39]](#ref-39) [[35]](#ref-35) [[27]](#ref-27) [[32]](#ref-32) |
+
+A complete-layer threshold that requires the global combine removes Alpha-MoE from 2025 H2. An LLM-only threshold removes Intel from 2024 H1. The zero in 2024 H2 means no qualifying contribution was verified in this bounded pass. [[47]](#ref-47) [[48]](#ref-48)
+
+**Analysis checkpoint · 2026-12-18.** Runtime-verified `gpt-6.2-sol` with requested medium effort, confirmed by the parent. Read the Intel and Alpha-MoE reports and promoted [F043](#f043) and [F044](#f044). Checked VDCores v1 §§4.3, 5 and 6.1 for the persistent executor and full-model workload. Its launch count uses the prior code inspection at `fd75b8d`, which could not be reopened in this pass. Checked the release dates and scope of MPK, Hazy, FlashMoE, NanoFlow, mKernel and DeepSeek MegaMoE. Same-model serving comparisons with matched precision and request-level latency remain open. [[27]](#ref-27) [[32]](#ref-32) [[33]](#ref-33) [[34]](#ref-34) [[35]](#ref-35) [[36]](#ref-36) [[38]](#ref-38) [[39]](#ref-39) [[47]](#ref-47) [[48]](#ref-48)
+
+**Synthesis checkpoint · 2026-12-18.** The parent verified `gpt-6.2-astra` at high effort. The [half-year comparison](REPORT.md#historical-half-years) distinguishes seven whole-forward or dispatch-through-combine contributions and one partial expert path. Matched serving measurements remain open. [F032](#f032) · [F043](#f043) · [F044](#f044) [[34]](#ref-34) [[47]](#ref-47) [[48]](#ref-48)
 
 ### Selected for further study
 
@@ -423,7 +473,7 @@ The December 9 pass used Discovery and Filtering on runtime-verified `gpt-6-luna
 
 <a id="ref-31"></a>[31] Ziyu Huang et al. [Weave: Fine-Grained Dynamic SM Scheduling in an MoE Megakernel for Compute-Communication Overlap](https://arxiv.org/html/2609.21483v3). [Submission history](https://arxiv.org/abs/2609.21483). [v1](https://arxiv.org/html/2609.21483v1) submitted 2026-09-18, v3 dated 2026-09-25. §§1, 3–4 and 5.1–5.6, Table 1 and Fig. 10.
 
-<a id="ref-32"></a>[32] Xinhao Cheng et al. [MPK: A Compiler and Runtime for Mega-Kernelizing Tensor Programs](https://arxiv.org/html/2512.22219v2). [Submission history](https://arxiv.org/abs/2512.22219), v1 submitted 2025-12-22, v2 dated 2026-06-10. [Author's initial release record](https://jiananji.me/), 2025-06-18. [OSDI 2026](https://www.usenix.org/conference/osdi26/presentation/cheng). §§6.1–6.7 and Figs. 9–13.
+<a id="ref-32"></a>[32] Xinhao Cheng et al. [MPK: A Compiler and Runtime for Mega-Kernelizing Tensor Programs](https://arxiv.org/html/2512.22219v2). [Submission history](https://arxiv.org/abs/2512.22219), v1 submitted 2025-12-22, v2 dated 2026-06-10. [Author’s initial release record](https://jiananji.me/), 2025-06-18. [Compiling LLMs into a MegaKernel](https://zhihaojia.medium.com/compiling-llms-into-a-megakernel-a-path-to-low-latency-inference-cf7840913c17), 2025-06-19. [OSDI 2026](https://www.usenix.org/conference/osdi26/presentation/cheng). §§6.1–6.7 and Figs. 9–13.
 
 <a id="ref-33"></a>[33] Benjamin Spector et al. [We Bought the Whole GPU, So We're Damn Well Going to Use the Whole GPU](https://hazyresearch.stanford.edu/blog/2025-09-28-tp-llama-main). 2025-09-28. Tables 2–4. [Earlier description confirming the 8-GPU Llama-70B implementation](https://hazyresearch.stanford.edu/blog/2025-09-22-pgl), 2025-09-22.
 
@@ -452,5 +502,9 @@ The December 9 pass used Discovery and Filtering on runtime-verified `gpt-6-luna
 <a id="ref-45"></a>[45] Reyna Abhyankar et al. (Together AI). [Together Compiler: Continual Compilation for AI Inference](https://arxiv.org/html/2611.14681v1). [Submission history](https://arxiv.org/abs/2611.14681), v1 submitted 2026-11-10. First public technical description [Together Compiler engineering post](https://www.together.ai/blog/together-compiler-continual-compilation-for-ai-inference), 2026-11-04. Paper §§4.2–4.4, §§5.1–5.2, Fig. 6, Appendices A.2, C.1–C.2 and [Fig. 13(c), PDF page 27](https://arxiv.org/pdf/2611.14681v1#page=27).
 
 <a id="ref-46"></a>[46] Stuart Sul et al. (Cursor). [Mixture-of-Kittens engineering post](https://cursor.com/blog/mixture-of-kittens), 2026-08-04. [Mixture-of-Kittens: MoE Megakernel for NVL72s](https://arxiv.org/abs/2609.36070v1), v1 submitted 2026-09-28. Training comparator.
+
+<a id="ref-47"></a>[47] Aleph Alpha. [Alpha-MoE: A Megakernel for Faster Tensor Parallel Inference](https://aleph-alpha.com/en/blog/alpha-moe-a-megakernel-for-faster-tensor-parallel-inference/), 2025-12-01. Szymon Ożóg, Eric Schreiber and Lukas Blübaum, [technical report](https://aleph-alpha.com/downloads/alpha-moe-report.pdf#page=2), December 2025. “Kernel Operations” and “Results,” printed pp. 2–10.
+
+<a id="ref-48"></a>[48] Kai Yuan et al. [Fully-fused Multi-Layer Perceptrons on Intel Data Center GPUs](https://arxiv.org/pdf/2403.17607v1), arXiv v1, 2024-03-26. §§I, III-A–III-C and IV-A, Table I.
 
 <a id="ref-49"></a>[49] AMD, [MI355X implementation notes](https://rocm.blogs.amd.com/software-tools-optimization/megakernel-intro/README.html), October 20, 2026. AITER Qwen3.8-27B snapshot `29711d1`, October 18, 2026, inspected December 18. [Variant mapping](https://github.com/proaditya/aiter/blob/29711d1798ab756cd49570ee09b6fb709e84c999/aitermk/megakernels/qwen38_27b/python/aitermk_qwen38/provider/kernels/build.py#L57-L62) · [FlyDSL kernel](https://github.com/proaditya/aiter/blob/29711d1798ab756cd49570ee09b6fb709e84c999/aitermk/megakernels/qwen38_27b/python/aitermk_qwen38/provider/kernels/verify_m8_long.py#L35-L36) · [HIP launcher](https://github.com/proaditya/aiter/blob/29711d1798ab756cd49570ee09b6fb709e84c999/aitermk/megakernels/qwen38_27b/python/aitermk_qwen38/provider/kernels/hip.py#L88-L101) · [vLLM wrapper](https://github.com/proaditya/aiter/blob/29711d1798ab756cd49570ee09b6fb709e84c999/aitermk/megakernels/qwen38_27b/python/aitermk_qwen38/provider/vllm_engine.py#L125-L149).
