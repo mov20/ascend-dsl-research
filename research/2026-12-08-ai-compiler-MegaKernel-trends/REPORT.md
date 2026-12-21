@@ -46,6 +46,53 @@ On Kimi K3, one MoE optimization improved performance by 2.8–5% at 22–78 con
 
 **Question to investigate.** When can CUDA Graphs plus PDL recover the benefit of a MegaKernel while keeping separate kernels?
 
+<a id="oleg-idea-3-megakernel-abstraction"></a>
+## IDEA #3 — A higher-level language for MegaKernels
+
+**Proposed by Oleg · December 18, 2026**
+
+**Oleg’s assessment.** AMD’s 3,300-line FlyDSL kernel reads like compiler intermediate representation (IR). Inline assembly and magic constants make it hard to understand, maintain and debug. Consider changing how workgroups divide a layer’s output. The programmer must connect the producer’s counter index, `down_tile // 10`, to the consumer’s wait target, `layer * 30`, more than a thousand lines away. A mismatch could leave a consumer waiting or let it read incomplete data. [Producer](https://github.com/proaditya/aiter/blob/29711d1798ab756cd49570ee09b6fb709e84c999/aitermk/megakernels/qwen38_27b/python/aitermk_qwen38/provider/kernels/verify_m8_long.py#L1662-L1667) · [Consumer](https://github.com/proaditya/aiter/blob/29711d1798ab756cd49570ee09b6fb709e84c999/aitermk/megakernels/qwen38_27b/python/aitermk_qwen38/provider/kernels/verify_m8_long.py#L495-L514) [[49]](#ref-49)
+
+**Proposal.** Let the programmer express which output chunks each stage needs. Have the compiler derive the producer counts and lower those dependencies to counters, memory ordering and target-specific instructions. A debugger should map a stalled wait back to the missing chunk and its producers.
+
+**Open question.** Can an AI coding agent reliably change the chunk layout in this implementation? Test whether it updates both sides of the handoff, preserves numerical results and avoids stalls across repeated launches.
+
+## AMD MegaKernel — show me the code
+
+**Fact.** For Qwen3.8-27B, AMD puts the loop over 64 layers **inside the GPU kernel**. Open the [FlyDSL definition](https://github.com/proaditya/aiter/blob/29711d1798ab756cd49570ee09b6fb709e84c999/aitermk/megakernels/qwen38_27b/python/aitermk_qwen38/provider/kernels/verify_m8_long.py#L35-L36), then jump to the [layer loop](https://github.com/proaditya/aiter/blob/29711d1798ab756cd49570ee09b6fb709e84c999/aitermk/megakernels/qwen38_27b/python/aitermk_qwen38/provider/kernels/verify_m8_long.py#L287-L297). These excerpts from the long-context, eight-row verification variant omit the computation between the loop entry and [increment](https://github.com/proaditya/aiter/blob/29711d1798ab756cd49570ee09b6fb709e84c999/aitermk/megakernels/qwen38_27b/python/aitermk_qwen38/provider/kernels/verify_m8_long.py#L3319-L3325). [[49]](#ref-49)
+
+```python
+@flyc.kernel(name=kernel_name, known_block_size=[256, 1, 1])
+def kernel(pointer_table: fx.Pointer):
+    # ...
+    layer = fx.Int32(0)
+    while (layer < 64) & (alive == 1):
+        # ...
+        layer = layer + 1
+```
+
+**Where does the host take over?** The [vLLM wrapper](https://github.com/proaditya/aiter/blob/29711d1798ab756cd49570ee09b6fb709e84c999/aitermk/megakernels/qwen38_27b/python/aitermk_qwen38/provider/vllm_engine.py#L125-L149) prepares recurrent state and imports cached keys and values. At line 135 it calls `self.kernel.launch(b.table)` once. The [HIP launcher](https://github.com/proaditya/aiter/blob/29711d1798ab756cd49570ee09b6fb709e84c999/aitermk/megakernels/qwen38_27b/python/aitermk_qwen38/provider/kernels/hip.py#L88-L101) submits 256 workgroups of 256 threads. After verification, a separate commit step saves state for accepted tokens. [[49]](#ref-49)
+
+**Interpretation.** The code establishes who advances the layers. To measure what that saves, compare the same operators with a launch per layer, holding the draft tokens, precision and cache layout fixed. [F045](FINDINGS.md#f045) [[49]](#ref-49)
+
+### What the MI355X benchmark establishes
+
+**Fact.** AMD reports **2.00–2.06× faster single-request decode** for Qwen3.8-27B in ATOM across GSM8K, HumanEval and MT-Bench. On GSM8K the rate rose from 535 to 1,091 tokens/s. The benchmark excludes the first token. AMD also changed LM-head and drafter precision, and the optimized path captures the speculative round in a GPU graph. [F049](FINDINGS.md#f049) [[49]](#ref-49)
+
+**Decision.** Prototype the per-head handoff below. Leave the fusion boundary configurable. The source shows which work can proceed independently, but the benchmark cannot tell us how much the 64-layer launch saves. MI355X utilization, concurrent-request scaling and the gain from fusion alone remain unverified. [F047](FINDINGS.md#f047) · [F048](FINDINGS.md#f048) · [F049](FINDINGS.md#f049) [[49]](#ref-49)
+
+### How AMD schedules one verification pass
+
+**Host and device.** The eight rows are consecutive candidate positions for **one request**. The host selects a compiled variant and submits GPU work to prepare state. The MegaKernel runs 48 recurrent layers and 16 full-attention layers, then computes logits. vLLM samples and commits the accepted prefix. The source establishes these responsibilities. Measuring CPU and GPU time requires a trace. [F045](FINDINGS.md#f045) · [Adapter contract](https://github.com/proaditya/aiter/blob/29711d1798ab756cd49570ee09b6fb709e84c999/aitermk/megakernels/qwen38_27b/python/aitermk_qwen38/provider/vllm_engine.py#L3-L10) · [Final projection](https://github.com/proaditya/aiter/blob/29711d1798ab756cd49570ee09b6fb709e84c999/aitermk/megakernels/qwen38_27b/python/aitermk_qwen38/provider/kernels/verify_m8_long.py#L3287-L3311) [[49]](#ref-49)
+
+**GPU scheduling.** Follow one recurrent layer. Of 256 workgroups, 192 compute the recurrent core and 64 handle the remaining work. Eight of those 64 also fetch weights for a later projection. On every fourth layer the same grid switches to full attention. Above 16,384 positions including the eight candidates, a task handles all eight rows so they can share a key/value tile. [F046](FINDINGS.md#f046) · [Work assignments](https://github.com/proaditya/aiter/blob/29711d1798ab756cd49570ee09b6fb709e84c999/aitermk/megakernels/qwen38_27b/python/aitermk_qwen38/provider/kernels/verify_m8_long.py#L3194-L3204) · [Attention switch](https://github.com/proaditya/aiter/blob/29711d1798ab756cd49570ee09b6fb709e84c999/aitermk/megakernels/qwen38_27b/python/aitermk_qwen38/provider/kernels/verify_m8_long.py#L3146-L3162) [[49]](#ref-49)
+
+**Communication.** Each recurrent head spans four workgroups. As soon as all four signal completion, that head can proceed while other heads are still working. Full attention takes a different path. The whole grid synchronizes before 192 workgroups reduce partial results. Both exchanges happen within one GPU. [F047](FINDINGS.md#f047) · [Four-way handoff](https://github.com/proaditya/aiter/blob/29711d1798ab756cd49570ee09b6fb709e84c999/aitermk/megakernels/qwen38_27b/python/aitermk_qwen38/provider/kernels/verify_m8_long.py#L2919-L2946) · [Attention reduction](https://github.com/proaditya/aiter/blob/29711d1798ab756cd49570ee09b6fb709e84c999/aitermk/megakernels/qwen38_27b/python/aitermk_qwen38/provider/kernels/verify_m8_long.py#L3157-L3162) [[49]](#ref-49)
+
+**Interference between launches.** The adapter reuses its logits and cache buffers. A new launch clears control words and advances a generation number. During graph capture the launcher assumes the grid has the GPU to itself. For concurrent requests, verify buffer ownership and whether all workgroups can run together before sharing an instance. [F048](FINDINGS.md#f048) · [Launch assumptions](https://github.com/proaditya/aiter/blob/29711d1798ab756cd49570ee09b6fb709e84c999/aitermk/megakernels/qwen38_27b/python/aitermk_qwen38/provider/kernels/hip.py#L88-L101) [[49]](#ref-49)
+
+**Compiler experiment.** Keep the same workgroup assignments and replace the four-way handoff with a grid barrier at a point all 256 groups reach. Compare output logits, accepted tokens, time spent waiting and verification latency. This would isolate the value of letting independent heads advance.
+
 ## Two-year trace from Together AI
 
 **Interpretation.** Hazy asked how much of a decode step could run in one GPU invocation. FlashInfer and Together later asked which stages benefit from sharing a kernel on a given workload and device. Six qualifying primary artifacts come from two inference research origins, Together/Hazy and FlashInfer. Their dated observations span May 2025–November 2026. The reference trail reached no dated 2024 artifact or independent reproduction. [Trace and coverage](FINDINGS.md#together-ai-backward-reference-discovery-checkpoint--2026-12-14) [[38]](#ref-38) [[42]](#ref-42) [[44]](#ref-44) [[45]](#ref-45)
@@ -220,3 +267,5 @@ The original 90-day investigation covered September 10–December 8, 2026. The D
 <a id="ref-45"></a>[45] Abhyankar et al., [Together Compiler engineering post](https://www.together.ai/blog/together-compiler-continual-compilation-for-ai-inference), Nov 4, 2026, and [Together Compiler paper](https://arxiv.org/html/2611.14681v1), v1 Nov 10, 2026, §§4–5, Figs. 6 and 13(c).
 
 <a id="ref-46"></a>[46] Sul et al., [Mixture-of-Kittens engineering post](https://cursor.com/blog/mixture-of-kittens), Aug 4, 2026, and [Mixture-of-Kittens paper](https://arxiv.org/abs/2609.36070v1), v1 Sep 28, 2026. Training comparator.
+
+<a id="ref-49"></a>[49] AMD, [MI355X implementation notes](https://rocm.blogs.amd.com/software-tools-optimization/megakernel-intro/README.html), October 20, 2026. AITER Qwen3.8-27B snapshot `29711d1`, October 18, 2026, inspected December 18. [Variant mapping](https://github.com/proaditya/aiter/blob/29711d1798ab756cd49570ee09b6fb709e84c999/aitermk/megakernels/qwen38_27b/python/aitermk_qwen38/provider/kernels/build.py#L57-L62) · [FlyDSL kernel](https://github.com/proaditya/aiter/blob/29711d1798ab756cd49570ee09b6fb709e84c999/aitermk/megakernels/qwen38_27b/python/aitermk_qwen38/provider/kernels/verify_m8_long.py#L35-L36) · [HIP launcher](https://github.com/proaditya/aiter/blob/29711d1798ab756cd49570ee09b6fb709e84c999/aitermk/megakernels/qwen38_27b/python/aitermk_qwen38/provider/kernels/hip.py#L88-L101) · [vLLM wrapper](https://github.com/proaditya/aiter/blob/29711d1798ab756cd49570ee09b6fb709e84c999/aitermk/megakernels/qwen38_27b/python/aitermk_qwen38/provider/vllm_engine.py#L125-L149).
