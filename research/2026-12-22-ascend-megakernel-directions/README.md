@@ -85,6 +85,8 @@ Proposals (hypotheses, not results): every expected benefit in the table, all MK
 
 ## Sources
 
+### Ascend sources
+
 - PyPTO SkewCrossCorePipeline: https://github.com/hw-native-sys/pypto/blob/0b6d7f34adb8698dc921ea4eb2b4052d2d93c35b/docs/en/dev/passes/31-skew_cross_core_pipeline.md
 - TileLang-Ascend workspace reduction: https://github.com/tile-ai/tilelang-ascend/blob/3e6b80b3f5f7ff3ab7a4528580c96b81e02faf6a/src/transform/ascend_workspace_reduction.cc
 - TileLang-Ascend memory planning: https://github.com/tile-ai/tilelang-ascend/blob/3e6b80b3f5f7ff3ab7a4528580c96b81e02faf6a/src/transform/ascend_memory_planning.cc
@@ -92,4 +94,56 @@ Proposals (hypotheses, not results): every expected benefit in the table, all MK
 - PyPTO issue #3643: https://github.com/hw-native-sys/pypto/issues/3643
 - Ascend C SSBuffer doc: https://asc.gitcode.com/guide/programming_guide/advanced_programming/inter_core_communication/ssbuffer_inter_core_memory_feature.html
 - CANNBot mega_mla_continuous.py: https://gitcode.com/cann/cannbot-dsl/blob/aaecb7b8b76486f48ed51b2909ce7369ea3f18d7/samples/attention/mega_mla/impl/mega_mla_continuous.py
-- Cut prediction (arXiv:2610.35336); Megakernel residency (arXiv:2611.00495); aref/Tawa (arXiv:2510.14719); Korch (arXiv:2406.09465); Tiramisu (arXiv:1804.10694); Rau modulo (DOI 10.1145/192724.192731); SDF (DOI 10.1109/TC.1987.5009446); CSDF (IEEE TC 57(10), 2008); Cascades (IEEE DE Bulletin 18(3), 1995); Naiad (SOSP 2013); Murthy lifetime (DOI 10.1109/43.908427); MPK (arXiv:2512.22219); DynaFlow (arXiv:2605.21603); IREE Stream commit 1da61391; Russell Cray-1 (CACM 1978); Padua and Wolfe (CACM 29(12), 1986); Allen and Kennedy section 10.3.1; Kung systolic (Computer 15(1), 1982); Le Verge/Quinton ALPHA (1991); Feautrier affine (1992); Pugh Omega (1992); Fisher Trace (IEEE TC C-30(7), 1981); Hwu Superblock (1993); Gupta/Soffa Region (1990); Lowney Multiflow (1993); Warp (IEEE TC C-36(12), 1987); iWarp (SC'88); Kapasi Stream Scheduling TR122; Gordon (ASPLOS 2006); IBM Cell SDK tutorial v3.1 (2008); Caspi SCORE (2000); Markovskiy FPGA (2002); Culler TAM; Gurd/Kirkham/Watson Manchester (1985); Gray Itanium (USENIX ATC 2005).
+
+### Historical documents (1960-2010)
+
+Vector supercomputers and their compilers
+- Russell, The CRAY-1 Computer System, CACM 1978 — https://cray-history.net/wp-content/uploads/2021/07/cray1_PaperbyRussell.pdf
+- CRAY-1 Hardware Reference Manual (HR-0004F, 1982) — https://bitsavers.trailing-edge.com/pdf/cray/CRAY-1/HR-0004F_CRAY-1_Computer_Systems_Hardware_Reference_Manual_May82.pdf
+- CRAY X-MP Reference Manual (HR-0097B, 1986) — https://bitsavers.trailing-edge.com/pdf/cray/CRAY_X-MP/HR-0097B_Cray_X-MP_Four-Processor_Mainframe_Reference_Manual_Aug86.pdf
+- CFT Internal Reference Manual (SM-0017B, 1986) — https://bitsavers.trailing-edge.com/pdf/cray/CFT/SM-0017B_CFT_Internal_Reference_Jan86.pdf
+- CDC STAR-100 Hardware Reference (1975) — https://bitsavers.trailing-edge.com/pdf/cdc/star-100/60256000-09_STAR-100_Hardware_Reference_197512.pdf
+- STAR FORTRAN Reference (1974) — https://bitsavers.trailing-edge.com/pdf/cdc/star-100/60386200A_STAR_FORTRAN_Reference_197406.pdf
+- Padua and Wolfe, Advanced Compiler Optimizations for Supercomputers, CACM 1986 — http://rsim.cs.uiuc.edu/arch/qual_papers/compilers/optimizations.pdf
+- Allen and Kennedy, Optimizing Compilers for Modern Architectures (2002), ISBN 1-55860-286-0 — book, no stable free PDF
+
+VLIW and instruction scheduling
+- Fisher, Trace Scheduling, IEEE TC 1981 — https://doi.org/10.1109/TC.1981.1675827
+- Gupta and Soffa, Region Scheduling, IEEE TSE 1990 — http://www.cs.ucr.edu/~gupta/research/Publications/Comp/tse90.pdf
+- Hwu et al., The Superblock, 1993 — https://web.eecs.umich.edu/~mahlke/courses/583w24/reading/hwu_jsuper93.pdf
+- Lowney et al., The Multiflow Trace Scheduling Compiler, 1993 — https://doi.org/10.1007/BF01205182
+- Rau, Iterative Modulo Scheduling, MICRO-27 1994 — https://web.eecs.umich.edu/~mahlke/courses/583f19/reading/rau_micro94.pdf (DOI 10.1145/192724.192731)
+- TI C6000 software pipelining, section 4.6 — https://downloads.ti.com/docs/esd/SPRUI04/optimizing-software-pipelining-spru1875784.html
+
+Systolic arrays and polyhedral compilation
+- Kung, Why Systolic Architectures?, IEEE Computer 1982 — https://doi.org/10.1109/MC.1982.1653825
+- Le Verge, Mauras, Quinton, The ALPHA Language, 1991 — https://doi.org/10.1007/BF00925828
+- Feautrier, Affine Scheduling I, 1992 — https://doi.org/10.1007/BF01407835
+- Pugh, The Omega Test, CACM 1992 — https://www.cs.utexas.edu/~pingali/CS380C/2016/papers/pugh92omega.pdf
+- Annaratone et al., The Warp Computer, IEEE TC 1987 — https://www.eecs.harvard.edu/~htk/publication/1987-ieee-toc-annaratone-arnould-gross-kung-lam-menzilcioglu-webb.pdf
+- Borkar et al., iWarp, SC'88 — https://eecs.harvard.edu/~htk/publication/1988-supercomputing-borkar-etc.pdf
+
+DSP and synchronous dataflow
+- Lee and Messerschmitt, Static Scheduling of SDF Programs, IEEE TC 1987 — https://bears.ece.ucsb.edu/class/ece253/papers/lee_sdf87.pdf (DOI 10.1109/TC.1987.5009446)
+- Murthy and Bhattacharyya, Shared Buffer Implementations via Lifetime Analysis, TCAD 2001 — http://dspcad.umd.edu/papers/murt2001x1.pdf (DOI 10.1109/43.908427)
+- Stuijk et al., SDF3: SDF for Free, ACSD 2006 — https://sstuijk.estue.nl/publications/acsd06_sdf3.pdf
+- Stuijk et al., Throughput-Buffering Trade-Off for CSDF, IEEE TC 2008 — https://sstuijk.estue.nl/publications/tc_csdf_buffersizing.pdf
+
+Stream processors and software-managed memory
+- Kapasi et al., Stream Scheduling, Stanford TR122 2002 — http://cva.stanford.edu/publications/2002/stream_scheduling_TR122.pdf
+- Gordon et al., A Stream Compiler for Communication-Exposed Architectures, ASPLOS 2002 — https://www.microsoft.com/en-us/research/wp-content/uploads/2016/12/A-Stream-Compiler-for-Communication-Exposed-Architectures.pdf
+- Gordon, Thies, Amarasinghe, StreamIt, ASPLOS 2006 — https://doi.org/10.1145/1168857.1168877
+- StreamIt technical memo (MIT-LCS-TM-622) — http://bitsavers.trailing-edge.com/pdf/mit/lcs/tm/MIT-LCS-TM-622.pdf
+- IBM Cell SDK Programming Tutorial v3.1 (2008) — https://public.dhe.ibm.com/software/dw/cell/CBE_Programming_Tutorial_v3.1.pdf
+- Caspi et al., SCORE: Introduction and Tutorial (2000) — http://brass.cs.berkeley.edu/documents/score_tutorial.pdf
+- Markovskiy et al., Quasi-Static Scheduling, FPGA 2002 — http://brass.cs.berkeley.edu/documents/fpga02_sched_print.pdf
+- Buck et al., Brook for GPUs (2004) — https://graphics.stanford.edu/papers/brookgpu/brookgpu.pdf
+
+Failed approaches (kept as boundary conditions)
+- Gurd, Kirkham, Watson, The Manchester Prototype Dataflow Computer, CACM 1985 — https://doi.org/10.1145/2465.2468
+- Culler et al., TAM — A Compiler Controlled Threaded Abstract Machine — https://groups.csail.mit.edu/cag/PSRG/papers/culler-jpdc93.pdf
+- Gray et al., Itanium — A System Implementor's Tale, USENIX ATC 2005 — https://trustworthy.systems/publications/papers/Gray_CCMH_05.pdf
+
+### Recent papers (2024-2026)
+
+- Cut prediction (arXiv:2610.35336); Megakernel residency (arXiv:2611.00495); aref/Tawa (arXiv:2510.14719); Korch (arXiv:2406.09465); Tiramisu (arXiv:1804.10694); MPK (arXiv:2512.22219); DynaFlow (arXiv:2605.21603); IREE Stream commit 1da61391.
